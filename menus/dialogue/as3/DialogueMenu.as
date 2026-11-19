@@ -93,6 +93,16 @@ package
 
       private var retries:int = 0;
 
+      // Looking again for CleanroomDialogue.dll's options (lookAgain runs each frame).
+      private var looking:Boolean = false;
+
+      // The world is paused while the list waits for a pick (CleanroomDialogue.dll PauseWhileChoosing), as FO3's and
+      // FNV's dialogue is, with [Dialogue] bPauseWhileChoosing=1 in CleanroomDialogue.ini (off by default: FO4's
+      // talks run on; a conversion of a game whose talks paused turns it on).
+      private var held:Boolean = false;
+
+      private var pauseWhileChoosing:Boolean = false;
+
       // The list entry that leaves the talk (LeaveDialogue), shown when a menu has no options of ours and
       // [Dialogue] bLeaveRow=1 in CleanroomDialogue.ini (off by default: FO4's own menus have no such option, and Back
       // or Tab leaves anyway; a conversion whose dialogue expects one turns it on).
@@ -165,7 +175,8 @@ package
             this.dll = bridge.natives(DLL);
             var settings:Object = this.dll.Settings != null ? this.dll.Settings(SETTINGS) : null;
             this.leaveRow = settings != null && settings.Dialogue != null && settings.Dialogue.bLeaveRow == true;
-            this.log("menu ready" + (this.leaveRow ? ", with a [Leave] row" : ""));
+            this.pauseWhileChoosing = settings != null && settings.Dialogue != null && settings.Dialogue.bPauseWhileChoosing == true;
+            this.log("menu ready" + (this.leaveRow ? ", with a [Leave] row" : "") + (this.pauseWhileChoosing ? ", pausing while choosing" : ""));
          }
       }
 
@@ -243,6 +254,7 @@ package
             this.failedRows.visible = false;
             this.shade(false);
          }
+         this.hold();
          this.log("menu hidden");
       }
 
@@ -361,6 +373,7 @@ package
             }
             if(this.dll != null && this.listShown && this.retries > 0)
             {
+               this.looking = true;
                this.addEventListener(Event.ENTER_FRAME, this.lookAgain);
             }
          }
@@ -378,11 +391,13 @@ package
             this.removeEventListener(Event.ENTER_FRAME, this.lookAgain);
             this.log(found ? "options of ours after " + (RETRIES - this.retries) + " frames" : "still none of ours");
             this.retries = 0;
+            this.looking = false;
          }
          if(found)
          {
             this.refresh();
          }
+         this.hold();
       }
 
       // The rows again (ScrollList keeps the selection in range and draws, then layout places the box).
@@ -421,6 +436,7 @@ package
          this.list.y = base.y - high;
          this.list.visible = this.listShown && count > 0;
          this.shade(this.list.visible);
+         this.hold();
          this.overlay(failed > 0, tint);
          if(this.list.visible && stage != null)
          {
@@ -436,6 +452,19 @@ package
             this.shaded = on;
             var done:Boolean = this.dll.ShadeList(on);
             this.seenOnce("shaded background " + (on ? "on" : "off") + (done ? "" : " refused"));
+         }
+      }
+
+      // The world paused while the list is up and done looking for options of ours, running again once it goes (a
+      // pick, a leave, the game hiding it); once per change. An older CleanroomDialogue.dll has no PauseWhileChoosing.
+      private function hold() : void
+      {
+         var on:Boolean = this.pauseWhileChoosing && this.list != null && this.list.visible && !this.looking;
+         if(on != this.held && this.dll != null && this.dll.PauseWhileChoosing != null)
+         {
+            this.held = on;
+            var done:Boolean = this.dll.PauseWhileChoosing(on);
+            this.log("the world " + (on ? "paused" : "runs again") + (done ? "" : " (refused)"));
          }
       }
 
@@ -495,6 +524,7 @@ package
          this.list.visible = false;
          this.failedRows.visible = false;
          this.shade(false);
+         this.hold();
       }
 
       // End the talk through CleanroomDialogue.dll (`why` names the key or entry, for the log); without it, the game's own way.

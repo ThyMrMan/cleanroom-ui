@@ -67,6 +67,10 @@ using StaticNameFn = void **(*)();
 using ShadeFn = void (*)(void *target, std::uint32_t type, float brightness);
 // DialogueMenu's holder color (0x1043EF0): 0 the HUD color, 1-7 the speech-challenge tints (iDialogueSC_*_Tint).
 using TintFn = void (*)(void *menu, void *target, std::uint32_t type, bool dim);
+// UI: give open menu `name` the Pauses Game flag or take it away (0x1A82A00). Nothing when the flag already is so or
+// the menu is not open; else the paused-menu count (UI +0x1E0) goes up or down with its events, as on open and close.
+// DialogueMenu's own speech-challenge code calls it (0x10460BD, 0x1045EE7); closing a flagged menu counts it down.
+using MenuPausesFn = void (*)(RE::UI *ui, const RE::BSFixedString &name, bool pauses);
 
 const Ids OPTION_INFO = Both(781358, 2196825);              // 0x416600
 const Ids RESPONSE_INFO = Both(1369299, 2196806);           // 0x414180
@@ -77,6 +81,7 @@ const Ids MARK_SAID = Both(1160364, 2208467);               // 0x69F8D0
 const Ids ALIAS_HANDLE = Both(688914, 2207810);             // 0x671FA0
 const Ids SELECT_OPTION = Both(696117, 2233190);            // 0xD76130
 const Ids STOP_SCENE = Both(904456, 2206866);               // 0x638D60
+const Ids MENU_PAUSES = Both(241336, 2284770);              // 0x1A82A00
 // The player-slot and NPC-slot calls to OptionInfo (in 0x415280), and the NPC Response call to ResponseInfo.
 const Ids PLAYER_SLOT_CALL = Both(1439851, 2196817, 0x40A, 0x3E1); // 0x41568A
 const Ids NPC_SLOT_CALL = Both(1439851, 2196817, 0x7A1, 0x777); // 0x415A21
@@ -156,6 +161,7 @@ struct Engine {
     StaticNameFn zoomInName = nullptr, zoomOutName = nullptr;
     ShadeFn enableShadedBackground = nullptr;
     TintFn tintChallenge = nullptr;
+    MenuPausesFn menuPauses = nullptr;
     std::uintptr_t shaderTargetVtable = 0;
 };
 Engine g_engine;
@@ -612,7 +618,7 @@ bool ResolveEngine() {
                 At<PromptFn>(PROMPT), At<SaidFn>(MARK_SAID), At<AliasFn>(ALIAS_HANDLE),
                 At<SelectFn>(SELECT_OPTION), At<StopFn>(STOP_SCENE), At<StaticNameFn>(ZOOM_IN_NAME),
                 At<StaticNameFn>(ZOOM_OUT_NAME), At<ShadeFn>(ENABLE_SHADED_BACKGROUND), At<TintFn>(TINT_CHALLENGE),
-                Address(SHADER_TARGET_VTABLE)};
+                At<MenuPausesFn>(MENU_PAUSES), Address(SHADER_TARGET_VTABLE)};
     return g_engine.optionInfo && g_engine.responseInfo && g_engine.pick && g_engine.passes && g_engine.prompt &&
            g_engine.markSaid && g_engine.aliasHandle && g_engine.selectOption &&
            g_engine.stopScene;
@@ -689,6 +695,33 @@ public:
         const F4SE::TaskInterface *tasks = g_engine.stopScene ? F4SE::GetTaskInterface() : nullptr;
         *params.retVal = tasks != nullptr;
         if (tasks) tasks->AddTask(Leave);
+    }
+};
+
+// What the menu last asked of the world through PauseWhileChoosing: paused while its list waits for a pick.
+std::atomic<bool> g_choosing{false};
+
+// On the game's thread: the open DialogueMenu pauses the game while a choice waits, as FO3's and FNV's dialogue does
+// (a menu mode), and lets it run again. Nothing once the menu has closed: closing a pausing menu counts it down.
+void ApplyChoosing() {
+    auto *ui = RE::UI::GetSingleton();
+    const RE::BSFixedString name{"DialogueMenu"};
+    if (!ui || !ui->GetMenuOpen(name)) return;
+    bool on = g_choosing.load();
+    g_engine.menuPauses(ui, name, on);
+    REX::DEBUG("dialogue menu: the world {} while the list waits", on ? "paused" : "runs again");
+}
+
+// PauseWhileChoosing(on): pause the game while the list waits for a pick (on), or let it run (off), on the game's
+// thread; false when the runtime lacks the engine's pause or the task interface.
+class PauseNative : public FunctionHandler {
+public:
+    void Call(const Params &params) override {
+        const F4SE::TaskInterface *tasks = g_engine.menuPauses ? F4SE::GetTaskInterface() : nullptr;
+        *params.retVal = tasks != nullptr;
+        if (!tasks) return;
+        g_choosing = params.argCount > 0 && params.args[0].IsBoolean() && params.args[0].GetBoolean();
+        tasks->AddTask(ApplyChoosing);
     }
 };
 
@@ -772,6 +805,7 @@ bool RegisterDialogueMenu(Scaleform::GFx::Movie *view, Value *plugin) {
     RegisterFunction<SelectNative>(plugin, view, "SelectDialogueOption");
     RegisterFunction<LogNative>(plugin, view, "Log");
     RegisterFunction<LeaveNative>(plugin, view, "LeaveDialogue");
+    RegisterFunction<PauseNative>(plugin, view, "PauseWhileChoosing");
     RegisterFunction<ShadeNative>(plugin, view, "ShadeList");
     RegisterFunction<TintFailedNative>(plugin, view, "TintFailed");
     RegisterFunction<ButtonsNative>(plugin, view, "GameButtons");
@@ -817,9 +851,10 @@ bool HookDialogue() {
     g_run = *slot;
     RunFn run = Run;
     g_hooked = REL::WriteSafe(std::uintptr_t(slot), &run, sizeof(run));
-    REX::INFO("dialogue menu: {} on {}, player line skip {}, wheel zoom {}", g_hooked ? "hooked" : "not hooked",
-              RuntimeName(), g_speechPatch ? "ready" : "unavailable (code differs)",
-              g_hooked && HookWheel() ? "off the camera while choosing" : "unchanged (code differs)");
+    REX::INFO("dialogue menu: {} on {}, player line skip {}, wheel zoom {}, world pause while choosing {}",
+              g_hooked ? "hooked" : "not hooked", RuntimeName(), g_speechPatch ? "ready" : "unavailable (code differs)",
+              g_hooked && HookWheel() ? "off the camera while choosing" : "unchanged (code differs)",
+              g_engine.menuPauses ? "ready" : "unavailable");
     return g_hooked;
 }
 

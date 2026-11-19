@@ -2230,6 +2230,25 @@ played, and the rest builds on it. In Cleanroom UI's own build
      option and Back or Tab leaves anyway; `[Dialogue] bLeaveRow=1` in
      `CleanroomDialogue.ini` brings the row back for a conversion that wants
      it (the converter would ship that INI). Built, not played yet.
+     <a id="pause-while-choosing"></a>**Pausing while choosing (built
+     2026-11-19, not played).** Fallout 3's and New Vegas's dialogue is a
+     menu mode, so nobody fights the player while they read the choices;
+     Fallout 4's runs on. With `[Dialogue] bPauseWhileChoosing=1` the movie
+     calls `PauseWhileChoosing(on)` while its list is up and done looking for
+     options of ours, and `(off)` on every way the list goes (`closeList`
+     after a pick or leave, `HideButtonHelp`). The DLL then, on the game's
+     thread, gives the open DialogueMenu the Pauses Game flag through the
+     engine's own call, `UI` + name + bool (1.11.240 `0x1A82A00`, next-gen
+     ID 2284770, old-gen 241336 at `0x20440D0`): it changes the flag only
+     when it differs, counts the paused menus (UI `+0x1E0`) up or down and
+     sends both menu-mode events, as opening and closing a pausing menu do.
+     The game's own DialogueMenu calls it around its speech-challenge
+     animation (`0x10460BD`, `0x1045EE7`), and closing a menu whose flag is
+     set counts it down (`0x1A80A5D`), so a talk that ends while paused
+     leaves no pause behind. **To play:** the list keeps its keys and pad
+     under the pause; NPCs, timers and a fight stop while it is up and go
+     on after a pick; the camera, lips and scene resume; saving and loading
+     with the list up.
    - **The HUD alone:** the host and the edit menu with the mouse played
      2026-11-15 and 16 (fixes: [hud-edit-fixes](#hud-edit-fixes); the
      compass band and Hide Parts turning off played); the edit menu now
