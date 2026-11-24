@@ -2221,6 +2221,18 @@ played, and the rest builds on it. In Cleanroom UI's own build
      only said rows are dim and a challenge row takes its tint in the failed
      layer (built 2026-11-16, not played). Stepping through vanilla
      options was reported, then found fine on a second look.
+     <a id="dialogue-subtitles"></a>FO3 play-test, reported 2026-11-24:
+     **the list sometimes covered the subtitles.** The HUD locks
+     `BottomCenterGroup_mc` to the safe bottom as this menu locks itself
+     (`GlobalFunc.LockToSafeRect`, "BC"); in it the speaker's name sits 150
+     above that line and the subtitle under it, its field set to vertical
+     autosize `top` and its font shrunk until the line fits (the game's own
+     code, 1.10.163 0x140AD58BF). The list's bottom was 36 above the line
+     and the list grows up, so two rows, or a subtitle of a few lines,
+     overlapped. The list and its hints now end 159 above it, where FO4's
+     own options end (`DialogueMenu.swf`), clear of the speaker's name;
+     `[Dialogue] fListBottom` in `CleanroomDialogue.ini` sets another
+     height for a HUD that moves its subtitles. Built, not played yet.
      <a id="dialogue-fixes"></a>Second play-test, 2026-11-16: **a speech
      challenge showed red where FO4 shows yellow.** The game has three
      challenge tints (types 1, 4, 5; 2, 6; 3, 7, the last red); the movie's
