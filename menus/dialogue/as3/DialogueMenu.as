@@ -67,13 +67,21 @@ package
 
       private static const ROWS:int = 5;
 
-      // The box's fixed width and its bottom's height above the screen's safe bottom (it stays under the speaker's
-      // face); the padding, the scroll marks' column inside the box's left edge, a row's text width (a longer prompt
-      // wraps), the gap between rows and the outline's thickness. The box has no fill of its own: the game's shaded
-      // background (CleanroomDialogue.dll ShadeList) is its backdrop, since a fill in a HUD-colored holder draws opaque.
+      // The box's fixed width; the padding, the scroll marks' column inside the box's left edge, a row's text width (a
+      // longer prompt wraps), the gap between rows and the outline's thickness. The box has no fill of its own: the
+      // game's shaded background (CleanroomDialogue.dll ShadeList) is its backdrop, since a fill in a HUD-colored
+      // holder draws opaque.
       private static const BOX_WIDTH:Number = 640;
 
-      private static const BOTTOM:Number = 36;
+      // How far above the screen's safe bottom the list ends, its hints under it included: where FO4's own options
+      // end (DialogueMenu.swf), clear of the game's subtitles. The HUD pins its subtitles to the same safe bottom
+      // (HUDMenu.swf's BottomCenterGroup_mc, locked like this menu), the speaker's name 150 above it and the line
+      // under that, growing down and shrunk to fit, so the list never covers them. At 36 the list grew up into them
+      // with two rows or a long subtitle (FO3 play-test, reported 2026-11-24). [Dialogue] fListBottom in
+      // CleanroomDialogue.ini sets another height, for a HUD that moves its subtitles.
+      private static const LIST_BOTTOM:Number = 159;
+
+      private var listBottom:Number = LIST_BOTTOM;
 
       private static const PAD:Number = 10;
 
@@ -164,6 +172,8 @@ package
          {
             this.dll = bridge.natives(DLL);
             var settings:Object = this.dll.Settings != null ? this.dll.Settings(SETTINGS) : null;
+            var bottom:Number = settings != null && settings.Dialogue != null ? Number(settings.Dialogue.fListBottom) : NaN;
+            this.listBottom = isNaN(bottom) || bottom < 0 ? LIST_BOTTOM : bottom;
             this.leaveRow = settings != null && settings.Dialogue != null && settings.Dialogue.bLeaveRow == true;
             this.log("menu ready" + (this.leaveRow ? ", with a [Leave] row" : ""));
          }
@@ -392,12 +402,14 @@ package
       }
 
       // After each draw of the rows: the hints under the box, the box's outline (FNV's: white, tinted to the HUD
-      // color by the game; the backdrop is the game's shaded background), the holder and box at the screen's safe
-      // bottom, the list shown or hidden with its backdrop, and the failed layer laid over it.
+      // color by the game; the backdrop is the game's shaded background), the holder and box above the subtitles
+      // (listBottom over the screen's safe bottom, the hints there and the box on them), the list shown or hidden with
+      // its backdrop, and the failed layer laid over it.
       private function layout() : void
       {
          var count:int = Math.min(ROWS, this.entries.length);
          var high:Number = this.scroll.listHeight;
+         var bottom:Number = this.listBottom + (this.hints != null ? HINT_GAP + this.hints.height : 0);
          var failed:int = 0;
          var tint:int = 0;
          for(var i:int = this.scroll.top; i < this.scroll.top + count; i++)
@@ -413,10 +425,10 @@ package
          this.list.graphics.clear();
          Draw.outline(this.list.graphics, 0, 0, BOX_WIDTH, high, LINE, 0.9);
          var host:DisplayObject = this.list.parent;
-         var middle:Point = host.parent.globalToLocal(this.localToGlobal(new Point(0, -BOTTOM - high / 2)));
+         var middle:Point = host.parent.globalToLocal(this.localToGlobal(new Point(0, -bottom - high / 2)));
          host.x = middle.x;
          host.y = middle.y;
-         var base:Point = host.globalToLocal(this.localToGlobal(new Point(0, -BOTTOM)));
+         var base:Point = host.globalToLocal(this.localToGlobal(new Point(0, -bottom)));
          this.list.x = base.x - BOX_WIDTH / 2;
          this.list.y = base.y - high;
          this.list.visible = this.listShown && count > 0;

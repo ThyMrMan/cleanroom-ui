@@ -126,6 +126,17 @@ def test_rows_take_text_only_through_crui():
     assert not re.search(r'\.text\s*=', MENU_AS.read_text(encoding='utf-8'))
 
 
+
+def test_the_list_stays_above_the_subtitles():
+    """The HUD pins its subtitles to the safe bottom this menu is locked to, the speaker's name 150 above it and the
+    line growing down from under it; the list and its hints end 159 above (where FO4's own options end), not 36,
+    where the list grew up over the subtitles (swf_framework.md#dialogue-subtitles). fListBottom sets another."""
+    menu = MENU_AS.read_text(encoding='utf-8')
+    assert 'private static const LIST_BOTTOM:Number = 159;' in menu and 'BOTTOM:Number = 36' not in menu
+    assert 'var bottom:Number = this.listBottom + (this.hints != null ? HINT_GAP + this.hints.height : 0);' in menu
+    assert 'new Point(0, -bottom - high / 2)' in menu and 'new Point(0, -bottom))' in menu
+    assert 'Number(settings.Dialogue.fListBottom)' in menu and 'area.y + area.height - this.safeY' in menu
+
 @pytest.mark.skipif(not mxmlc.available(), reason='the Flex SDK is not installed')
 def test_movie_builds_the_same_twice_with_the_menu_at_root_menu_mc(tmp_path):
     """Two uncompressed, undated builds are identical; Menu_mc registers the holders, calls the DLL, uses crui."""
