@@ -2261,6 +2261,30 @@ played, and the rest builds on it. In Cleanroom UI's own build
      under the pause; NPCs, timers and a fight stop while it is up and go
      on after a pick; the camera, lips and scene resume; saving and loading
      with the list up.
+   - <a id="freeze-bystanders"></a>**Freezing the bystanders (built and
+     played 2026-11-29 in Vault 101's talks).** With `[Dialogue]
+     bFreezeBystanders=1`, while the DialogueMenu is open each frame turns
+     AI off (`Actor.EnableAI(false, true)`, voice paused) for every loaded,
+     living actor outside the talk, so guards, doors and other scenes wait
+     as they do in Fallout 3's and New Vegas's menu-mode talks. The talk is
+     the player, `MenuTopicManager`'s speaker and last speaker, the running
+     line's actor, and every scene one of them is in. Nothing is frozen
+     until a speaker is known, a frozen actor who joins the talk later is
+     thawed at once, actors that load during the talk are frozen as they
+     come, and every actor frozen gets its AI back when the menu closes.
+     The log at `iLevel=3` names each actor frozen and thawed and, once a
+     second, where the first four stand. **Why not pause the game:** a
+     pause for each NPC line (measured on Amata's talk) stopped the line's
+     own timer too, so each line was still talking at a 6 s cap and needed
+     4.6 s and 8.3 s more after the release, its Begin script ran only at
+     the release, and the voice drifted from the line and was cut off.
+     Counting only the player's scene froze Amata herself when her next
+     line started in another scene, and the talk stuck. Use it with
+     `bPauseWhileChoosing=0`, or the world also switches between paused and
+     running at each choice. **Limits:** an actor whose AI a script had
+     already turned off gets it back when the talk ends; a fight a line's
+     script starts begins once the actors thaw, as it would after the talk
+     in Fallout 3.
    - **The HUD alone:** the host and the edit menu with the mouse played
      2026-11-15 and 16 (fixes: [hud-edit-fixes](#hud-edit-fixes); the
      compass band and Hide Parts turning off played); the edit menu now

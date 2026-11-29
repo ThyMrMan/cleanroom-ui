@@ -78,12 +78,15 @@ language has its letters.
 - `[Log] iLevel`: 0 errors only, 1 warnings, 2 messages (the default), 3
   everything; the same in `CleanroomDialogue.ini` for that DLL.
 
-`Data\F4SE\Plugins\CleanroomDialogue.ini`, `[Dialogue]`, both off by default:
+`Data\F4SE\Plugins\CleanroomDialogue.ini`, `[Dialogue]`, all off by default:
 - `bLeaveRow=1`: a `[Leave]` row under a menu of the game's own options
   ([dialogue fixes](swf_framework.md#dialogue-fixes));
 - `bPauseWhileChoosing=1`: the game pauses while the list waits for a
   pick, as Fallout 3's and New Vegas's talks do
   ([pause while choosing](swf_framework.md#pause-while-choosing)).
+- `bFreezeBystanders=1`: while a talk's menu is open, every actor outside
+  the talk stands still and the talk runs on
+  ([freezing the bystanders](swf_framework.md#freeze-bystanders)).
 
 ## <a id="reference"></a>Reference
 

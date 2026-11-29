@@ -194,3 +194,13 @@ def test_condition_steps_back_for_a_mod_that_owns_it():
     assert 'vm->BindNativeMethod(SCRIPT, "ConditionOwner", ConditionOwner);' in plugin
     script = (REPO / 'papyrus' / 'CRUI_Condition.psc').read_text(encoding='utf-8')
     assert 'String Function ConditionOwner() Global Native' in script
+
+
+def test_freeze_bystanders_is_a_dialogue_setting():
+    """[Dialogue] bFreezeBystanders turns on the per-frame freeze once the hook is in; the menu's close thaws all."""
+    dialogue = (DIALOGUE / 'dialogue.cpp').read_text(encoding='utf-8')
+    start = _body(dialogue, 'void StartFreeze()')
+    assert 'IniText("CleanroomDialogue", "Dialogue", "bFreezeBystanders") == "1"' in start
+    assert 'tasks->AddTaskPermanent(FreezeFrame);' in start
+    assert 'if (g_hooked) StartFreeze();' in dialogue
+    assert 'if (active) ThawAll();' in _body(dialogue, 'void FreezeFrame()')
