@@ -10,6 +10,10 @@ namespace crui {
 // call site no longer calls the vanilla function. Run once plugins have loaded.
 bool HookDialogue();
 
+// With the bystander freeze on, follow the DialogueMenu opening and closing through the UI's MenuOpenCloseEvent; once,
+// after HookDialogue, once the UI exists.
+void WatchDialogueMenu();
+
 // F4SE's Scaleform callback: give a movie's f4se.plugins.CleanroomDialogue the menu natives and the shared ones.
 bool RegisterDialogueMenu(Scaleform::GFx::Movie *view, Scaleform::GFx::Value *plugin);
 

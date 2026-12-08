@@ -1,0 +1,12 @@
+diff --git a/include/Scaleform/R/RefCountBase.h b/include/Scaleform/R/RefCountBase.h
+--- a/include/Scaleform/R/RefCountBase.h
++++ b/include/Scaleform/R/RefCountBase.h
+@@ -31,7 +31,7 @@
+ 		void AddRef()
+ 		{
+ 			REX::TAtomicRef myRefCount{ refCount };
+-			++refCount;
++			++myRefCount;
+ 		}
+ 
+ 		void Release()

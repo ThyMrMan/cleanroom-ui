@@ -2264,7 +2264,7 @@ played, and the rest builds on it. In Cleanroom UI's own build
    - <a id="freeze-bystanders"></a>**Freezing the bystanders (built and
      played 2026-11-29 in Vault 101's talks).** With `[Dialogue]
      bFreezeBystanders=1`, while the DialogueMenu is open each frame turns
-     AI off (`Actor.EnableAI(false, true)`, voice paused) for every loaded,
+     AI off (`Actor.EnableAI(false)`) for every loaded,
      living actor outside the talk, so guards, doors and other scenes wait
      as they do in Fallout 3's and New Vegas's menu-mode talks. The talk is
      the player, `MenuTopicManager`'s speaker and last speaker, the running
@@ -2284,7 +2284,11 @@ played, and the rest builds on it. In Cleanroom UI's own build
      running at each choice. **Limits:** an actor whose AI a script had
      already turned off gets it back when the talk ends; a fight a line's
      script starts begins once the actors thaw, as it would after the talk
-     in Fallout 3.
+     in Fallout 3; a bystander's line already playing finishes.
+     **Voices are not paused** (`abPauseVoice` false). Scaleform crashes in
+     the HUD's text (`OpenFileEx` under `HUDMenu::AdvanceMovie`) follow a
+     thaw within a second; not pausing voices did not stop them
+     (2026-12-06), so the cause is still open.
    - **The HUD alone:** the host and the edit menu with the mouse played
      2026-11-15 and 16 (fixes: [hud-edit-fixes](#hud-edit-fixes); the
      compass band and Hide Parts turning off played); the edit menu now

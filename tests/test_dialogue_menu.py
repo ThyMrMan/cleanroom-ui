@@ -80,9 +80,9 @@ def test_the_world_pauses_while_the_list_waits():
     """FO3's and FNV's dialogue is a menu mode. With bPauseWhileChoosing=1 (off by default) the movie pauses the game
     while its list waits for a pick, once done looking for options of ours, and lets it run on every way the list
     goes; the DLL flips DialogueMenu's Pauses Game flag through the engine's own call (old-gen 241336, next-gen
-    2284770) on the game's thread."""
+    2284770) on the UI thread, ordered with the menus."""
     source, menu = DIALOGUE_CPP.read_text(encoding='utf-8'), MENU_AS.read_text(encoding='utf-8')
-    assert 'MENU_PAUSES = Both(241336, 2284770);' in source and 'tasks->AddTask(ApplyChoosing);' in source
+    assert 'MENU_PAUSES = Both(241336, 2284770);' in source and 'tasks->AddUITask(ApplyChoosing);' in source
     assert 'RegisterFunction<PauseNative>(plugin, view, "PauseWhileChoosing");' in source
     assert 'this.list.visible && !this.looking' in menu and 'settings.Dialogue.bPauseWhileChoosing == true' in menu
     assert 'private var pauseWhileChoosing:Boolean = false;' in menu

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -568,21 +569,30 @@ bool Talking(void *actor) {
     return actor && (*reinterpret_cast<TalkingFn **>(actor))[TALKING_SLOT](actor);
 }
 
-// While our picked option's action runs, through the NPC's line: each change in what the NPC slot waits on
-// (0x415954, 0x415AC5), with the time since the pick. The NPC talking turning 1 is when the answer starts.
+// Each change in what a running Player Dialogue action waits on (0x415954, 0x415AC5): after our pick, with the time
+// since it (the NPC talking turning 1 is when the answer starts); before one, with the action and its scene, so a
+// choice the game never offers shows where it stopped. A new action logs again.
 void TraceWaits(void *action, void *scene) {
+    static void *lastAction = nullptr;
     RE::PlayerCharacter *player = RE::PlayerCharacter::GetSingleton();
-    if (!player || g_pickedAt == std::chrono::steady_clock::time_point{} || g_chosen.action != action) return;
+    if (!player) return;
+    bool picked = g_pickedAt != std::chrono::steady_clock::time_point{} && g_chosen.action == action;
     RE::NiPointer<TESObjectREFR> npc = ActionActor(action, scene);
     std::uint32_t flags = Field<std::uint32_t>(action, ACTION_FLAGS);
     std::uint32_t waits = (flags & PLAYER_DONE ? 1 : 0) | (flags & NPC_SAID ? 2 : 0) | (Talking(player) ? 4 : 0) |
                           (Field<std::uint32_t>(player, PLAYER_NO_WAIT) & 2 ? 8 : 0) | (Talking(npc.get()) ? 16 : 0) |
-                          (Loading3D(npc.get()) ? 32 : 0);
-    if (waits == g_lastWaits) return;
+                          (Loading3D(npc.get()) ? 32 : 0) |
+                          (Field<std::uint32_t>(action, ACTION_OPTION) == NO_OPTION ? 64 : 0);
+    if (waits == g_lastWaits && action == lastAction) return;
     g_lastWaits = waits;
-    REX::DEBUG("dialogue menu: +{} ms: player line {}, NPC line {}, player talking {} (no-wait flag {}), NPC talking {}"
-               ", NPC 3D loading {}", SincePick(), waits & 1 ? "done" : "pending", waits & 2 ? "said" : "not said",
-               (waits & 4) != 0, (waits & 8) != 0, (waits & 16) != 0, (waits & 32) != 0);
+    lastAction = action;
+    std::string when = picked ? std::format("+{} ms", SincePick())
+                              : std::format("action {} of scene {:08X} (flags {:X}), no pick",
+                                            action, scene ? reinterpret_cast<TESForm *>(scene)->GetFormID() : 0, flags);
+    REX::DEBUG("dialogue menu: {}: player line {}, NPC line {}, player talking {} (no-wait flag {}), NPC talking {}"
+               ", NPC 3D loading {}, option {}", when, waits & 1 ? "done" : "pending",
+               waits & 2 ? "said" : "not said", (waits & 4) != 0, (waits & 8) != 0, (waits & 16) != 0,
+               (waits & 32) != 0, waits & 64 ? "waiting" : "set");
 }
 
 // A Player Dialogue action's run: remember it as the running one.
@@ -632,6 +642,7 @@ void TintButton(void *menu, void *target, std::uint32_t type, bool said) {
     for (std::uint32_t i = 0; i < SLOTS; i++)
         if (Field<void *>(menu, MENU_HOLDER_TARGETS + i * sizeof(void *)) == target) button = i;
     if (button < SLOTS) g_buttons[button] = {type <= CHALLENGE_TYPES ? type : 0, said};
+    REX::DEBUG("dialogue menu: the game set button {} (challenge {}, said {})", button, type, said);
     std::uint32_t question = (MENU_QUESTION_TARGET - MENU_HOLDER_TARGETS) / sizeof(void *);
     g_engine.tintChallenge(menu, target, button == question ? 0 : type, false);
 }
@@ -703,12 +714,30 @@ std::atomic<bool> g_choosing{false};
 
 // ---- Freezing the bystanders (docs/swf_framework.md#freeze-bystanders) ----
 // With [Dialogue] bFreezeBystanders=1 in CleanroomDialogue.ini: while the DialogueMenu is open, every loaded actor
-// outside the talk has its AI off (Actor.EnableAI(false, true)), as FO3's and FNV's menu-mode talk stops the world
-// around it; the talk itself keeps running. AI comes back when the menu closes. Off by default.
+// outside the talk has its AI off (Actor.EnableAI(false)), as FO3's and FNV's menu-mode talk stops the world
+// around it; the talk itself keeps running. AI comes back over THAW_SECONDS after the menu closes, a few actors a
+// frame, so the bystander lines the freeze held don't all start in one frame. Off by default.
+constexpr double THAW_SECONDS = 1.0;
+// Whether the DialogueMenu is open, as the UI's MenuOpenCloseEvent last said (sent on the UI thread). The freeze runs
+// on job threads, where UI::GetMenuOpen would take and drop a Scaleform reference to the menu beside the UI's own: a
+// lost count there frees the menu under the UI, and a last drop there destroys it off the UI thread.
+std::atomic<bool> g_dialogueOpen{false};
+
+class OpenSink : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
+public:
+    RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent &event,
+                                          RE::BSTEventSource<RE::MenuOpenCloseEvent> *) override {
+        if (event.menuName == "DialogueMenu") g_dialogueOpen = event.opening;
+        return RE::BSEventNotifyControl::kContinue;
+    }
+};
+OpenSink g_openSink;
+
 struct Freeze {
     bool enabled = false;
     std::vector<RE::NiPointer<RE::Actor>> frozen;
-    std::chrono::steady_clock::time_point began{}, lastLog{};
+    std::chrono::steady_clock::time_point began{}, lastLog{}, closed{};
+    std::size_t closing = 0;  // actors still frozen when the menu last closed
     std::uint32_t talks = 0;
 };
 Freeze g_freeze;
@@ -724,7 +753,8 @@ std::string Where(TESObjectREFR *ref) {
     return std::format("{:08X} at {:.0f},{:.0f},{:.0f}", ref->GetFormID(), at.x, at.y, at.z);
 }
 
-// Actor.EnableAI(on, !on) through Papyrus (voice paused while off); false when the call could not be queued.
+// Actor.EnableAI(on) through Papyrus, voices left to finish (docs/swf_framework.md#freeze-bystanders); false when the
+// call could not be queued.
 bool SetAI(RE::Actor *actor, bool on) {
     RE::GameVM *game = RE::GameVM::GetSingleton();
     auto vm = game ? game->GetVM() : nullptr;
@@ -733,7 +763,7 @@ bool SetAI(RE::Actor *actor, bool on) {
     std::size_t handle = handles.GetHandleForObject(RE::BSScript::GetVMTypeID<RE::Actor>(), actor);
     if (handle == handles.EmptyHandle()) return false;
     RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
-    return vm->DispatchMethodCall(handle, "Actor", "EnableAI", none, on, !on);
+    return vm->DispatchMethodCall(handle, "Actor", "EnableAI", none, on, false);
 }
 
 // Who takes part in the talk: the player, the menu's speaker and last speaker, the running line's actor, and the
@@ -793,15 +823,26 @@ void FreezeBystanders(const Talk &talk) {
     }
 }
 
-// Turn AI back on for every actor this talk froze.
-void ThawAll() {
-    for (auto &actor : g_freeze.frozen) {
-        bool sent = SetAI(actor.get(), true);
-        REX::DEBUG("freeze: talk {}: thawed {}{}", g_freeze.talks, Where(actor.get()), sent ? "" : " (call not queued)");
+// The menu closed: start thawing every actor this talk froze (ThawSome).
+void BeginThaw() {
+    g_freeze.closed = std::chrono::steady_clock::now();
+    g_freeze.closing = g_freeze.frozen.size();
+    REX::INFO("freeze: talk {} ended after {:.2f} s; thawing {} actors over {:.1f} s", g_freeze.talks,
+              SecondsSince(g_freeze.began), g_freeze.closing, THAW_SECONDS);
+}
+
+// Each frame after the close: turn AI back on for the share of the frozen actors due by now, in the order frozen.
+void ThawSome() {
+    double share = std::min(1.0, SecondsSince(g_freeze.closed) / THAW_SECONDS);
+    std::size_t due = std::size_t(std::ceil(share * double(g_freeze.closing)));
+    std::size_t done = g_freeze.closing - std::min(g_freeze.closing, g_freeze.frozen.size());
+    std::size_t now = std::min(due - std::min(due, done), g_freeze.frozen.size());
+    for (std::size_t i = 0; i < now; i++) {
+        bool sent = SetAI(g_freeze.frozen[i].get(), true);
+        REX::DEBUG("freeze: talk {} +{:.2f} s after the close: thawed {}{}", g_freeze.talks,
+                   SecondsSince(g_freeze.closed), Where(g_freeze.frozen[i].get()), sent ? "" : " (call not queued)");
     }
-    REX::INFO("freeze: talk {} ended after {:.2f} s; {} actors thawed", g_freeze.talks, SecondsSince(g_freeze.began),
-              g_freeze.frozen.size());
-    g_freeze.frozen.clear();
+    g_freeze.frozen.erase(g_freeze.frozen.begin(), g_freeze.frozen.begin() + std::ptrdiff_t(now));
 }
 
 // Once a second: the speaker's talking test, the player's scene, and where the first four frozen actors stand.
@@ -814,14 +855,15 @@ void LogFrozen(TESObjectREFR *npc, RE::BGSScene *scene) {
     g_freeze.lastLog = std::chrono::steady_clock::now();
 }
 
-// Every frame (F4SE permanent task): freeze bystanders while the DialogueMenu is open, thaw them when it closes.
+// Every frame (F4SE permanent task): freeze bystanders while the DialogueMenu is open, thaw them gradually once it
+// closes. A talk that opens mid-thaw keeps the rest frozen.
 void FreezeFrame() {
-    auto *ui = RE::UI::GetSingleton();
-    bool open = ui && ui->GetMenuOpen(RE::BSFixedString{"DialogueMenu"});
+    bool open = g_dialogueOpen.load();
     bool active = g_freeze.began != std::chrono::steady_clock::time_point{};
     if (!open) {
-        if (active) ThawAll();
+        if (active) BeginThaw();
         g_freeze.began = {};
+        if (!g_freeze.frozen.empty()) ThawSome();
         return;
     }
     if (!active) {
@@ -851,8 +893,9 @@ void StartFreeze() {
     REX::INFO("freeze: actors outside a talk stand still while the dialogue menu is open");
 }
 
-// On the game's thread: the open DialogueMenu pauses the game while a choice waits, as FO3's and FNV's dialogue does
-// (a menu mode), and lets it run again. Nothing once the menu has closed: closing a pausing menu counts it down.
+// On the UI thread, ordered with the menus: the open DialogueMenu pauses the game while a choice waits, as FO3's and
+// FNV's dialogue does (a menu mode), and lets it run again. Nothing once the menu has closed: closing a pausing menu
+// counts it down.
 void ApplyChoosing() {
     auto *ui = RE::UI::GetSingleton();
     const RE::BSFixedString name{"DialogueMenu"};
@@ -862,7 +905,7 @@ void ApplyChoosing() {
     REX::DEBUG("dialogue menu: the world {} while the list waits", on ? "paused" : "runs again");
 }
 
-// PauseWhileChoosing(on): pause the game while the list waits for a pick (on), or let it run (off), on the game's
+// PauseWhileChoosing(on): pause the game while the list waits for a pick (on), or let it run (off), on the UI
 // thread; false when the runtime lacks the engine's pause or the task interface.
 class PauseNative : public FunctionHandler {
 public:
@@ -871,7 +914,7 @@ public:
         *params.retVal = tasks != nullptr;
         if (!tasks) return;
         g_choosing = params.argCount > 0 && params.args[0].IsBoolean() && params.args[0].GetBoolean();
-        tasks->AddTask(ApplyChoosing);
+        tasks->AddUITask(ApplyChoosing);
     }
 };
 
@@ -1007,6 +1050,15 @@ bool HookDialogue() {
               g_engine.menuPauses ? "ready" : "unavailable");
     if (g_hooked) StartFreeze();
     return g_hooked;
+}
+
+void WatchDialogueMenu() {
+    static bool watching = false;
+    RE::UI *ui = RE::UI::GetSingleton();
+    if (watching || !g_freeze.enabled || !ui) return;
+    watching = true;
+    ui->GetEventSource<RE::MenuOpenCloseEvent>()->RegisterSink(&g_openSink);
+    REX::INFO("freeze: watching the dialogue menu open and close");
 }
 
 }  // namespace crui

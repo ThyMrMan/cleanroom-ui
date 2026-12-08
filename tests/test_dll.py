@@ -197,10 +197,12 @@ def test_condition_steps_back_for_a_mod_that_owns_it():
 
 
 def test_freeze_bystanders_is_a_dialogue_setting():
-    """[Dialogue] bFreezeBystanders turns on the per-frame freeze once the hook is in; the menu's close thaws all."""
+    """[Dialogue] bFreezeBystanders turns on the per-frame freeze once the hook is in; the close thaws gradually."""
     dialogue = (DIALOGUE / 'dialogue.cpp').read_text(encoding='utf-8')
     start = _body(dialogue, 'void StartFreeze()')
     assert 'IniText("CleanroomDialogue", "Dialogue", "bFreezeBystanders") == "1"' in start
     assert 'tasks->AddTaskPermanent(FreezeFrame);' in start
     assert 'if (g_hooked) StartFreeze();' in dialogue
-    assert 'if (active) ThawAll();' in _body(dialogue, 'void FreezeFrame()')
+    frame = _body(dialogue, 'void FreezeFrame()')
+    assert 'if (active) BeginThaw();' in frame and 'if (!g_freeze.frozen.empty()) ThawSome();' in frame
+    assert 'SecondsSince(g_freeze.closed) / THAW_SECONDS' in _body(dialogue, 'void ThawSome()')

@@ -31,12 +31,14 @@ bool LoadWords() {
     return true;
 }
 
-// F4SE messages: hook dialogue once every plugin has loaded, so XDI.dll shows; load our words once the game has
-// made its translator (by the time input loads, else when the game has loaded).
+// F4SE messages: hook dialogue once every plugin has loaded, so XDI.dll shows; load our words and watch the menu once
+// the game has made its translator and UI (by the time input loads, else when the game has loaded).
 void OnMessage(F4SE::MessagingInterface::Message *msg) {
     if (msg->type == F4SE::MessagingInterface::kPostLoad) HookDialogue();
-    if (msg->type == F4SE::MessagingInterface::kInputLoaded || msg->type == F4SE::MessagingInterface::kGameLoaded)
+    if (msg->type == F4SE::MessagingInterface::kInputLoaded || msg->type == F4SE::MessagingInterface::kGameLoaded) {
         LoadWords();
+        WatchDialogueMenu();
+    }
 }
 
 }  // namespace
