@@ -14,6 +14,7 @@ package
    import flash.geom.Rectangle;
    import flash.system.ApplicationDomain;
    import flash.utils.getDefinitionByName;
+   import flash.utils.getTimer;
 
    // F3NV's dialogue menu, in a movie made only of our code (fo4_import/dialogue_menu/movie.py); the root
    // (DialogueMenuRoot) holds it at root.Menu_mc, where the game looks. The game drives it as its own menu
@@ -103,6 +104,14 @@ package
 
       // Looking again for CleanroomDialogue.dll's options (lookAgain runs each frame).
       private var looking:Boolean = false;
+
+      // How long the game's button texts wait for its ShowButtonHelp before the menu shows the list itself, when
+      // CleanroomDialogue.dll has options for a choice that waits: the game sometimes sends the texts again and again
+      // and never the show, and the choice stays empty. Passing talks showed within 269 ms of the texts (665 talks).
+      private static const UNSHOWN_MS:int = 600;
+
+      // When button texts came with the list not shown (-1: none waiting for a show).
+      private var textsAt:int = -1;
 
       // The world is paused while the list waits for a pick (CleanroomDialogue.dll PauseWhileChoosing), as FO3's and
       // FNV's dialogue is, with [Dialogue] bPauseWhileChoosing=1 in CleanroomDialogue.ini (off by default: FO4's
@@ -233,6 +242,38 @@ package
          {
             this.visible = true;
             this.refresh();
+            this.awaitShow();
+         }
+      }
+
+      // Button texts with the list not shown: wait UNSHOWN_MS for the game's ShowButtonHelp (unshown).
+      private function awaitShow() : void
+      {
+         if(this.listShown || this.textsAt >= 0 || this.dll == null)
+         {
+            return;
+         }
+         this.textsAt = getTimer();
+         addEventListener(Event.ENTER_FRAME, this.unshown);
+      }
+
+      // Each frame while button texts wait for a show: once UNSHOWN_MS pass without one, show the list as
+      // ShowButtonHelp would when CleanroomDialogue.dll has options (a Player Dialogue choice waits for a pick);
+      // the next texts wait again.
+      private function unshown(e:Event) : void
+      {
+         var waited:int = getTimer() - this.textsAt;
+         if(!this.listShown && waited < UNSHOWN_MS)
+         {
+            return;
+         }
+         removeEventListener(Event.ENTER_FRAME, this.unshown);
+         this.textsAt = -1;
+         var options:Object = this.listShown ? null : this.dll.GetDialogueOptions();
+         if(options != null && options.length > 0)
+         {
+            this.log("no ShowButtonHelp " + waited + " ms after the button texts: showing the list");
+            this.ShowButtonHelp();
          }
       }
 
