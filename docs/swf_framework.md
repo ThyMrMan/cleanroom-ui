@@ -2271,7 +2271,9 @@ played, and the rest builds on it. In Cleanroom UI's own build
      line's actor, and every scene one of them is in. Nothing is frozen
      until a speaker is known, a frozen actor who joins the talk later is
      thawed at once, actors that load during the talk are frozen as they
-     come, and every actor frozen gets its AI back when the menu closes.
+     come, and every actor frozen gets its AI back over the second after
+     the menu closes. The open menu is known from a `MenuOpenCloseEvent`
+     sink on the UI thread, not asked for each frame.
      The log at `iLevel=3` names each actor frozen and thawed and, once a
      second, where the first four stand. **Why not pause the game:** a
      pause for each NPC line (measured on Amata's talk) stopped the line's
@@ -2285,10 +2287,25 @@ played, and the rest builds on it. In Cleanroom UI's own build
      already turned off gets it back when the talk ends; a fight a line's
      script starts begins once the actors thaw, as it would after the talk
      in Fallout 3; a bystander's line already playing finishes.
-     **Voices are not paused** (`abPauseVoice` false). Scaleform crashes in
-     the HUD's text (`OpenFileEx` under `HUDMenu::AdvanceMovie`) follow a
-     thaw within a second; not pausing voices did not stop them
-     (2026-12-06), so the cause is still open.
+     **Voices are not paused** (`abPauseVoice` false). **The HUD-text
+     crash (fixed by 9308c8e, 2026-12-08):** Scaleform crashes faulting in
+     `OpenFileEx` under `HUDMenu::AdvanceMovie` came within 2 s of a
+     talk's close, 5 of them in the runs of 2026-12-04 to 08, and only
+     with the freeze on. Pausing voices was not the cause, and neither
+     was the thaw's size. The freeze's per-frame task called
+     `UI::GetMenuOpen("DialogueMenu")` on a job thread, and CommonLibF4's
+     `RefCountImpl::AddRef` increments the raw count, not its atomic. A
+     lost increment freed the menu under the UI as it closed. Now the
+     freeze reads a flag kept by the menu event sink,
+     `PauseWhileChoosing` runs as a UI task, and
+     `dll/patches/commonlibf4-refcount.patch` makes `AddRef` atomic. One
+     queue of about 4 hours with the freeze on (FO3's opening, crime,
+     mechanics and main quest for 3.5 h, FNV through VMQ02 for 40 min)
+     had no crash; the 2026-12-04 runs had 3 over similar play. That is
+     good evidence, not proof. The FNV run ended in a hang at Lanius
+     in VMQ02 with no crash log, 86 s after the log's last thaw, with
+     nothing tying it to the freeze (fo4_main
+     `temp/test_queue/2026-12-08_184156`, `2026-12-08_195126`).
    - **The HUD alone:** the host and the edit menu with the mouse played
      2026-11-15 and 16 (fixes: [hud-edit-fixes](#hud-edit-fixes); the
      compass band and Hide Parts turning off played); the edit menu now
