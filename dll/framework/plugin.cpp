@@ -289,6 +289,7 @@ bool Register(RE::BSScript::IVirtualMachine *vm) {
     RegisterItemCard(vm);
     RegisterSex(vm);
     RegisterPerks(vm);
+    RegisterCalls(vm);
     RegisterHud(vm);
     vm->BindNativeMethod(SCRIPT, "GetHealth", GetHealth);
     vm->BindNativeMethod(SCRIPT, "SetHealth", SetHealth);

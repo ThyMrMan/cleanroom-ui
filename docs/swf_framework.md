@@ -84,7 +84,7 @@ Both builds are byte-stable (`tests/test_fo4_casino.py`,
   `BGSCodeObj.registerObjects` are tinted by the engine. Anything drawn
   white shows in the HUD color. Inside a tinted holder alpha only darkens,
   so no translucent fills: the backdrop is the engine's shaded background.
-- `UI.Invoke` wraps array elements as `{__var__: v}` (casino `Ui.plain`
+- `CRUI_Framework.Invoke` (as F4SE's `UI.Invoke`) wraps array elements as `{__var__: v}` (casino `Ui.plain`
   unwraps). An AS3 `int` reaches Papyrus as Int.
 - `ProcessUserEvent` delivers `Accept`, `Cancel`, `Left`, `Right`; the
   stage's `KEY_DOWN` works too. The mouse wheel comes as `ZoomIn`/`ZoomOut`.

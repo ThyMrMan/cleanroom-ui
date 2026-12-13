@@ -445,7 +445,7 @@ Function Send()
   EndIf
   gathered = False
   Float built = Utility.GetCurrentRealTime()
-  UI.Invoke(MenuName, "root1.Open", Built())
+  CRUI_Framework.Invoke(MenuName, "root1.Open", Built())
   Debug.Trace("CRUI_LevelUp: menu open " + (opened - openAsked) + "s after Open, built and sent in " + Since(built) \
               + "s")
 EndFunction
@@ -890,7 +890,7 @@ Function OnMenuTake(Int aiIndex)
   args[1] = taken
   args[2] = Rank(first)
   args[3] = PerkPoints
-  UI.Invoke(MenuName, "root1.Taken", args)
+  CRUI_Framework.Invoke(MenuName, "root1.Taken", args)
 EndFunction
 
 Function OnMenuRaise(Int aiSkill, Int aiPoints)
@@ -903,7 +903,7 @@ Function OnMenuRaise(Int aiSkill, Int aiPoints)
   args[1] = spent
   args[2] = Game.GetPlayer().GetBaseValue(skill)
   args[3] = SkillPoints
-  UI.Invoke(MenuName, "root1.Raised", args)
+  CRUI_Framework.Invoke(MenuName, "root1.Raised", args)
 EndFunction
 
 Function OnMenuTags(Int aiMask, Int aiMore)

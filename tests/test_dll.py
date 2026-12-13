@@ -124,6 +124,15 @@ def test_one_version_everywhere():
     assert 'header:match("constexpr std::uint32_t VERSION = (%d+);")' in xmake
 
 
+def test_our_scripts_call_movies_on_the_ui_thread():
+    """No script of ours runs a movie through F4SE's UI.Invoke, Set, Get or Load, which run it on the VM's thread
+    (docs/spin_offs.md#ui-calls); CRUI_Framework's queue a UI task."""
+    for script in (REPO / 'papyrus').glob('*.psc'):
+        assert not re.search(r'\bUI\.(Invoke|Set|Get|Load)\(', script.read_text(encoding='utf-8')), script.name
+    calls = (FRAMEWORK / 'calls.cpp').read_text(encoding='utf-8')
+    assert 'AddUITask(' in calls and 'AddTask(' not in calls
+
+
 def test_both_dlls_log_at_the_ini_level():
     """Each DLL logs at its own INI's [Log] iLevel (LogLevel into F4SE::Init)."""
     for entry in (FRAMEWORK / 'plugin.cpp', DIALOGUE / 'plugin.cpp'):

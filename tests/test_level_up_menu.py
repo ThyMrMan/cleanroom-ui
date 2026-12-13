@@ -51,7 +51,7 @@ def test_built_hands_over_what_the_movie_reads():
     and row counts (33, 34), which move the rows' owners and perk targets."""
     built = _function(SCRIPT, 'Built')
     assert sorted(int(n) for n in re.findall(r'args\[(\d+)\] =', built)) == list(range(35)) and 'new Var[35]' in built
-    assert 'UI.Invoke(MenuName, "root1.Open", Built())' in _function(SCRIPT, 'Send')
+    assert 'CRUI_Framework.Invoke(MenuName, "root1.Open", Built())' in _function(SCRIPT, 'Send')
     assert 'args[16]' in CHARACTER and 'readRows(args.slice(17, 25), split(args[33]), split(args[34]))' in CHARACTER
     assert re.findall(r'split\(columns\[(\d)\]\)', CHARACTER) == [str(i) for i in range(8)]
     assert 'for each (var at:String in split(columns[7]))' in CHARACTER

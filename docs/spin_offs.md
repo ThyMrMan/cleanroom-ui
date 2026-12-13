@@ -143,6 +143,30 @@ Built 2026-11-13, played 2026-11-16 with the converter; several mods at once not
   picks and timings) are level 3; a menu not laid out as expected is a
   warning.
 
+### <a id="ui-calls"></a>Calling a menu's movie from Papyrus
+
+`CRUI_Framework.Invoke` and `Set` (`calls.cpp`, framework version 18) replace
+F4SE's `UI.Invoke` and `UI.Set` for our menus, and are there for any mod.
+
+F4SE runs both on the Papyrus VM's thread (`PapyrusUI.cpp`, its delay
+functors) and locks only the menu table. The UI advances the same movies on
+its own thread meanwhile. Two crash dumps of 2026-12-13 (fo4_main D89) show
+just that: the VM's thread in Scaleform under `f4se_1_11_240.dll`, the UI's
+in `UI::AdvanceMenus`, both as the level-up menu opened after a teleport.
+
+Ours copies the values at the call and hands them over in an F4SE UI task.
+The game runs UI tasks in its UI message processing (1.11.240 RVA 0x1A80610),
+called right before `UI::AdvanceMenus` (0x1A81810) on one thread (0xBD75B5 and
+0xBD75C1), so the two never overlap. Differences from F4SE's:
+
+- No result: the call returns before the movie runs.
+- Only `Bool`, `Int`, `Float`, `String` and arrays of them; a form or struct
+  arrives undefined. Elements of a `Var[]` inside an argument still arrive as
+  `{__var__: value}`.
+- A menu closed by then is a warning in `CleanroomUI.log`.
+
+`UI.Get` and `UI.Load` have the same fault and no replacement; we use neither.
+
 ## <a id="runtime"></a>One base for both game versions
 
 Players are split between old-gen 1.10.163 and next-gen 1.10.984 / 1.11.x.

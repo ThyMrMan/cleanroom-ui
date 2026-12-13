@@ -15,7 +15,7 @@ namespace crui {
 // The framework's version (CRUI_Framework.GetVersion, the version query, and the major part of F4SE's plugin version,
 // which xmake.lua reads from here): raised whenever a native, event or rule changes, so a mod can ask for the one it
 // was built against.
-constexpr std::uint32_t VERSION = 17;
+constexpr std::uint32_t VERSION = 18;
 
 // The F4SE task interface our natives and menu hooks queue work on (plugin.cpp); null before the plugin loads.
 const F4SE::TaskInterface *Tasks();
@@ -392,5 +392,10 @@ void RegisterSex(RE::BSScript::IVirtualMachine *vm);
 
 // Register CRUI_LevelUpNative's SetGamePerkPoints, run as a main-thread task.
 void RegisterPerks(RE::BSScript::IVirtualMachine *vm);
+
+// ---- Calls into a menu's movie (calls.cpp; docs/spin_offs.md#ui-calls) ----
+
+// Register CRUI_Framework's Invoke and Set, run as UI tasks.
+void RegisterCalls(RE::BSScript::IVirtualMachine *vm);
 
 }  // namespace crui
