@@ -258,11 +258,15 @@ inside it may not, so each of those is a byte-checked patch (step 5).
 |---|---|---|---|---|
 | Dialogue `dialogue.cpp` AliasHandle | 0x671fa0 | 2207810 | all | 688914 |
 | Dialogue `dialogue.cpp` CAMERA_TO_PLAYER | 0x83266c | 2214898+0xadc | all | 24497+0x940 |
+| Dialogue `dialogue.cpp` CAMERA_IN | 0x102b5c0 | 2248421 | all | 839543 |
+| Dialogue `dialogue.cpp` DIALOGUE_VTABLE | 0x24d34f8 | 360843 | all | same |
 | Dialogue `dialogue.cpp` EnableShadedBackground | 0x1b04350 | 2287022 | all | 278402 |
 | Dialogue `dialogue.cpp` FIRST_PERSON_SHOULD | 0x10213e0 | 2248264 | all | 895531 |
 | Dialogue `dialogue.cpp` FIRST_PERSON_VTABLE | 0x25aab08 | 246953 | all | same |
 | Dialogue `dialogue.cpp` HandleRef | 0x21e550 | 2188369 | all | 967277 (see below) |
 | Dialogue `dialogue.cpp` MarkSaid | 0x69f8d0 | 2208467 | all | 1160364 |
+| Dialogue `dialogue.cpp` MENU_ENABLED_CALL | 0xbb0039 | 2227151+0x679 | all | 386558+0x56b |
+| Dialogue `dialogue.cpp` MENU_SHOWN_CALL | 0xbb0251 | 2227151+0x891 | all | 386558+0x776 |
 | Dialogue `dialogue.cpp` NPC_SLOT_CALL | 0x415a21 | 2196817+0x7a1 | all | 1439851+0x777 |
 | Dialogue `dialogue.cpp` OptionInfo | 0x416600 | 2196825 | all | 781358 |
 | Dialogue `dialogue.cpp` PLAYER_DIALOGUE_VTABLE | 0x2488978 | 388825 | all | same |
@@ -275,6 +279,7 @@ inside it may not, so each of those is a byte-checked patch (step 5).
 | Dialogue `dialogue.cpp` ResponseInfo | 0x414180 | 2196806 | all | 1369299 |
 | Dialogue `dialogue.cpp` SHADER_TARGET_VTABLE | 0x27236d0 | 298683 | all | same |
 | Dialogue `dialogue.cpp` SelectOption | 0xd76130 | 2233190 | all | 696117 |
+| Dialogue `dialogue.cpp` STARTED_SCENE | 0x69ebc0 | 2208453 | all | 820897 |
 | Dialogue `dialogue.cpp` StopScene | 0x638d60 | 2206866 | all | 904456 |
 | Dialogue `dialogue.cpp` THIRD_PERSON_SHOULD | 0x102dfc0 | 2248466 | all | 908569 |
 | Dialogue `dialogue.cpp` THIRD_PERSON_VTABLE | 0x2522a88 | 728085 | all | same |

@@ -2261,6 +2261,33 @@ played, and the rest builds on it. In Cleanroom UI's own build
      under the pause; NPCs, timers and a fight stop while it is up and go
      on after a pick; the camera, lips and scene resume; saving and loading
      with the list up.
+   - <a id="looking-away"></a>**The menu stays on through a talk of ours
+     (2026-12-12).** The topic manager's update (1.11.240 `0xBAF9C0`)
+     enables the dialogue menu only while the dialogue camera is on or
+     the player has the speaker under the crosshair, and sends
+     `ShowButtonHelp` only with the camera on or a line of sight to the
+     speaker. Otherwise it sends Disable: the movie's holder is hidden and
+     `0x1043FE0` puts the normal controls back (context 0x22 for the
+     dialogue's 0xF). That suits a talk the player may walk away from;
+     Fallout 3's and New Vegas's hold the player to the end. Looking away
+     left the talk with no list, or (the movie's own show after 600 ms)
+     with a list that took Tab while the game took it too: the talk was
+     left and the Pip-Boy opened, whose pause kept the talk up behind it.
+     The DLL now answers both of the update's two "dialogue camera on?"
+     calls (`0xBB0039`, `0xBB0251`) with yes in a talk of ours, so the game
+     itself keeps the menu enabled, shows the list and holds the dialogue
+     controls, then lets go as before. A talk is ours while the player's
+     scene, or the menu speaker's, still has ahead a Player Dialogue action
+     with an option of ours, or a line that starts a scene with one (the
+     engine's INFO-to-scene lookup, `0x69EBC0`): an NPC's greeting plays in
+     a small scene of its own first. Fallout 4's own talks are as in
+     vanilla. Both sites are checked before they are patched and were found
+     in 1.10.163, 1.10.984 and 1.11.137 to 1.11.240. The movie's own show
+     also waits while the game has the menu disabled.
+     Played by a test on 1.11.240 (five Megaton NPCs, two talks each, the
+     player looking at the sky): Tab 2 s into the greeting and Tab with the
+     list up never opened the Pip-Boy, the list was on screen, and Tab
+     opened the Pip-Boy again once the talk was over.
    - <a id="freeze-bystanders"></a>**Freezing the bystanders (built and
      played 2026-11-29 in Vault 101's talks).** With `[Dialogue]
      bFreezeBystanders=1`, while the DialogueMenu is open each frame turns

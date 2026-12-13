@@ -259,11 +259,12 @@ package
 
       // Each frame while button texts wait for a show: once UNSHOWN_MS pass without one, show the list as
       // ShowButtonHelp would when CleanroomDialogue.dll has options (a Player Dialogue choice waits for a pick);
-      // the next texts wait again.
+      // the next texts wait again. Not while the game has the menu disabled (DisableMenu): its normal controls are
+      // on then, so a key would work both the list and the game (docs/swf_framework.md#looking-away).
       private function unshown(e:Event) : void
       {
          var waited:int = getTimer() - this.textsAt;
-         if(!this.listShown && waited < UNSHOWN_MS)
+         if(!this.listShown && (waited < UNSHOWN_MS || !this.FadeHolder_mc.visible))
          {
             return;
          }

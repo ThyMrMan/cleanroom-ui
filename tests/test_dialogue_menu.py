@@ -62,6 +62,17 @@ def test_a_said_option_dims_only_its_own_row():
     assert 'entry.failed == true || entry.challenge > 0 ? this.failedRows : null' in menu
 
 
+def test_the_menu_stays_on_through_a_talk_of_ours():
+    """Both dialogue-camera calls of the topic manager's update also pass in a talk of ours, and the
+    movie's own show waits out a disabled menu (swf_framework.md#looking-away)."""
+    source, menu = DIALOGUE_CPP.read_text(encoding='utf-8'), MENU_AS.read_text(encoding='utf-8')
+    assert 'MENU_ENABLED_CALL = Both(386558, 2227151, 0x679, 0x56B);' in source
+    assert 'MENU_SHOWN_CALL = Both(386558, 2227151, 0x891, 0x776);' in source
+    hook = source[source.index('bool HookLookingAway()'):source.index('// The game tinting button holder')]
+    assert hook.count('CallsTarget(') == 2 and hook.count('write_call<5>') == 2
+    assert 'waited < UNSHOWN_MS || !this.FadeHolder_mc.visible' in menu
+
+
 def test_a_challenge_keeps_its_own_color():
     """TintFailed reads its type with Num (swf_framework.md#dialogue-fixes)."""
     source = DIALOGUE_CPP.read_text(encoding='utf-8')

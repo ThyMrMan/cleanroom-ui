@@ -72,6 +72,10 @@ using TintFn = void (*)(void *menu, void *target, std::uint32_t type, bool dim);
 // the menu is not open; else the paused-menu count (UI +0x1E0) goes up or down with its events, as on open and close.
 // DialogueMenu's own speech-challenge code calls it (0x10460BD, 0x1045EE7); closing a flagged menu counts it down.
 using MenuPausesFn = void (*)(RE::UI *ui, const RE::BSFixedString &name, bool pauses);
+// The scene an INFO starts when it ends; null for none.
+using StartedSceneFn = void *(*)(TESForm *info);
+// Whether the player camera is in state `state` (12: the dialogue camera).
+using CameraInFn = bool (*)(void *camera, std::uint32_t state);
 
 const Ids OPTION_INFO = Both(781358, 2196825);              // 0x416600
 const Ids RESPONSE_INFO = Both(1369299, 2196806);           // 0x414180
@@ -109,6 +113,13 @@ const Ids TINT_CHALLENGE = Both(1432530, 2248685);          // 0x1043EF0
 // DialogueMenu's SetButtonText message (0x1043460): its call to the tint above, with the button's holder, its
 // speech-challenge type and whether it was said (the message's bytes +0x38, +0x39), before the movie's SetButtonText.
 const Ids BUTTON_TINT_CALL = Both(651751, 2248678, 0xD9);   // 0x1043539
+// The topic manager's update (0xBAF9C0): its two "is the dialogue camera on" calls, the one that keeps the menu
+// enabled with nobody under the crosshair and the one that shows the choice without a line of sight to the speaker.
+const Ids CAMERA_IN = Both(839543, 2248421);                // 0x102B5C0
+const Ids STARTED_SCENE = Both(820897, 2208453);            // 0x69EBC0
+const Ids DIALOGUE_VTABLE = Both(360843, 360843);           // 0x24D34F8, BGSSceneActionDialogue
+const Ids MENU_ENABLED_CALL = Both(386558, 2227151, 0x679, 0x56B); // 0xBB0039
+const Ids MENU_SHOWN_CALL = Both(386558, 2227151, 0x891, 0x776);   // 0xBB0251
 const std::uint8_t SPEAKS[] = {0x48, 0x8B, 0xC8}, SILENT[] = {0xEB, 0x1E, 0x90}, SILENT_OG[] = {0xEB, 0x14, 0x90};
 const std::uint8_t CAMERA_PLAYER = 1, CAMERA_SPEAKER = 2;
 
@@ -126,6 +137,11 @@ const std::size_t SCENE_FLAGS = 0x28, ACTION_FLAGS = 0x10, PLAYER_NO_WAIT = 0x44
 const std::size_t REFR_MODEL_STATE = 0x10A;
 const std::uint8_t MODEL_LOADING = 1;
 const std::uint32_t SCENE_STOPPING = 0x100000, PLAYER_DONE = 0x2000000, NPC_SAID = 0x4000;
+// BGSScene: its actions and their count. Action state byte: 1 running, 2 done (0x639680 reads all three).
+const std::size_t SCENE_ACTIONS = 0x90, SCENE_ACTION_COUNT = 0xA0, ACTION_STATE = 0x14;
+// A Dialogue action's topic.
+const std::size_t ACTION_TOPIC = 0x20;
+const std::uint8_t ACTION_DONE = 2;
 const std::uint32_t NO_OPTION = 4, FIRST_OURS = 5, SLOTS = 4;
 // DialogueMenu: the Question holder's shader target (registerObjects keeps the four at +0xE0, Question last). The
 // shaded background as vanilla menus ask for it: MenuNoColorBackground at full size.
@@ -163,6 +179,8 @@ struct Engine {
     ShadeFn enableShadedBackground = nullptr;
     TintFn tintChallenge = nullptr;
     MenuPausesFn menuPauses = nullptr;
+    CameraInFn cameraIn = nullptr;
+    StartedSceneFn startedScene = nullptr;
     std::uintptr_t shaderTargetVtable = 0;
 };
 Engine g_engine;
@@ -628,10 +646,93 @@ bool ResolveEngine() {
                 At<PromptFn>(PROMPT), At<SaidFn>(MARK_SAID), At<AliasFn>(ALIAS_HANDLE),
                 At<SelectFn>(SELECT_OPTION), At<StopFn>(STOP_SCENE), At<StaticNameFn>(ZOOM_IN_NAME),
                 At<StaticNameFn>(ZOOM_OUT_NAME), At<ShadeFn>(ENABLE_SHADED_BACKGROUND), At<TintFn>(TINT_CHALLENGE),
-                At<MenuPausesFn>(MENU_PAUSES), Address(SHADER_TARGET_VTABLE)};
+                At<MenuPausesFn>(MENU_PAUSES), At<CameraInFn>(CAMERA_IN), At<StartedSceneFn>(STARTED_SCENE),
+                Address(SHADER_TARGET_VTABLE)};
     return g_engine.optionInfo && g_engine.responseInfo && g_engine.pick && g_engine.passes && g_engine.prompt &&
            g_engine.markSaid && g_engine.aliasHandle && g_engine.selectOption &&
            g_engine.stopScene;
+}
+
+// Whether `action` has a player line with a link: an option of ours.
+bool HasOurs(void *action) {
+    for (std::uint32_t slot = 0; slot < SLOTS; slot++)
+        for (TESForm *info : Infos(Field<TESForm *>(action, ACTION_TOPICS + slot * sizeof(void *))))
+            if (g_links.contains(info->GetFormID())) return true;
+    return false;
+}
+
+// `scene`'s actions whose vtable is `kind`.
+std::vector<void *> Actions(void *scene, const Ids &kind) {
+    std::vector<void *> out;
+    void **actions = scene ? Field<void **>(scene, SCENE_ACTIONS) : nullptr;
+    std::uintptr_t vtable = Address(kind);
+    for (std::uint32_t i = 0; actions && vtable && i < Field<std::uint32_t>(scene, SCENE_ACTION_COUNT); i++)
+        if (actions[i] && *static_cast<std::uintptr_t *>(actions[i]) == vtable) out.push_back(actions[i]);
+    return out;
+}
+
+// Whether a line of `topic` starts, when it ends, a scene with an option of ours: an NPC's greeting, said in a scene
+// of its own before the one with the choices. Kept per topic, as the data does not change.
+bool LeadsToOurs(TESForm *topic) {
+    static std::unordered_map<TESForm *, bool> known;
+    auto found = known.find(topic);
+    if (found != known.end()) return found->second;
+    bool ours = false;
+    for (TESForm *info : Infos(topic))
+        for (void *action : Actions(g_engine.startedScene ? g_engine.startedScene(info) : nullptr,
+                                    PLAYER_DIALOGUE_VTABLE))
+            ours = ours || HasOurs(action);
+    return known[topic] = ours;
+}
+
+bool Done(void *action) {
+    return Field<std::uint8_t>(action, ACTION_STATE) & ACTION_DONE;
+}
+
+// Whether `scene` has, not done yet, a Player Dialogue action with an option of ours or a line that leads to one.
+bool ChoiceAhead(void *scene) {
+    if (!scene) return false;
+    std::lock_guard<std::mutex> hold(g_dialogueLock);
+    ReadAllLinks();
+    for (void *action : Actions(scene, PLAYER_DIALOGUE_VTABLE))
+        if (!Done(action) && HasOurs(action)) return true;
+    for (void *action : Actions(scene, DIALOGUE_VTABLE))
+        if (!Done(action) && LeadsToOurs(Field<TESForm *>(action, ACTION_TOPIC))) return true;
+    return false;
+}
+
+// Whether the player is in a talk of ours: their scene, or the menu speaker's (the player joins that one only once
+// the menu is on, so it is the first to have it), has a choice of ours ahead.
+bool OurTalk() {
+    RE::PlayerCharacter *player = RE::PlayerCharacter::GetSingleton();
+    auto *topics = RE::MenuTopicManager::GetSingleton();
+    RE::NiPointer<TESObjectREFR> speaker = topics ? topics->speaker.get() : nullptr;
+    return (player && ChoiceAhead(player->GetCurrentScene())) || (speaker && ChoiceAhead(speaker->GetCurrentScene()));
+}
+
+// The topic manager asking for the dialogue camera before it enables the menu and shows the choice: yes too in a
+// talk of ours. Without it the game disables the menu while the player looks away from the speaker: no
+// ShowButtonHelp, and the normal controls back under our list, so Tab opened the Pip-Boy over the talk. FO3's and
+// FNV's talks hold the player from the first line to the last. See docs/swf_framework.md#looking-away
+bool DialogueCameraOr(void *camera, std::uint32_t state) {
+    static bool held = false;
+    bool dialogueCamera = g_engine.cameraIn(camera, state);
+    bool ours = !dialogueCamera && OurTalk();
+    if (ours != held) REX::DEBUG("dialogue menu: {}", ours ? "kept on for a talk of ours" : "back to the game's rule");
+    held = ours;
+    return dialogueCamera || ours;
+}
+
+// Keep the menu on through a talk of ours; false when a call site differs.
+bool HookLookingAway() {
+    std::uintptr_t enabled = Address(MENU_ENABLED_CALL), shown = Address(MENU_SHOWN_CALL);
+    std::uintptr_t cameraIn = std::uintptr_t(g_engine.cameraIn);
+    if (!cameraIn || !enabled || !shown || !CallsTarget(enabled, cameraIn) || !CallsTarget(shown, cameraIn))
+        return false;
+    auto &trampoline = REL::GetTrampoline();
+    trampoline.write_call<5>(enabled, DialogueCameraOr);
+    trampoline.write_call<5>(shown, DialogueCameraOr);
+    return true;
 }
 
 // The game tinting button holder `target` for its SetButtonText: each button's type and said flag kept for the
@@ -1048,6 +1149,8 @@ bool HookDialogue() {
               g_hooked ? "hooked" : "not hooked", RuntimeName(), g_speechPatch ? "ready" : "unavailable (code differs)",
               g_hooked && HookWheel() ? "off the camera while choosing" : "unchanged (code differs)",
               g_engine.menuPauses ? "ready" : "unavailable");
+    if (g_hooked && !HookLookingAway())
+        REX::WARN("dialogue menu: the topic manager's code differs; looking away from the speaker turns the menu off");
     if (g_hooked) StartFreeze();
     return g_hooked;
 }
