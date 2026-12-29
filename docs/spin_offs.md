@@ -99,7 +99,11 @@ The dialogue release stands alone (built 2026-11-13, played 2026-11-16 with the 
   translator from the game's Scaleform manager and reads the file with F4SE's
   own `Translation::ParseTranslation`.
 - **Its links** are read from `Data\F4SE\Plugins\CleanroomDialogue\*.txt`,
-  one file per plugin with options, in the same format. The converter's old
+  one file per plugin with options, in the same format: a link has four
+  columns (option INFO, answer topic), a skill check five (answer INFO, actor
+  value, number needed). A check row naming a global instead of an actor value
+  is a speech challenge won by a roll: the global holds its chance, shown as
+  `[Speech, 40%]`, or no number while it is below 0. The converter's old
   `F3NV_Menus\` folder is still read after it, logged `DEPRECATED`, for
   converter builds from before it wrote ours.
 

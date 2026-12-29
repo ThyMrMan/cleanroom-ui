@@ -48,6 +48,20 @@ def test_failed_skill_checks_show_fnv_tags_in_the_hard_tint():
     assert 'FadeHolder_mc.Negative.addChild(this.failedRows)' in menu and 'dll.TintFailed(tint)' in menu
 
 
+def test_a_challenge_shows_its_chance():
+    """A check row naming a global shows a speech challenge's chance, "[Speech, 40%]  text", and never as failed."""
+    source = DIALOGUE_CPP.read_text(encoding='utf-8')
+    assert 'form->As<RE::TESGlobal>()' in source and '"{}, {}%]  {}"' in source
+    assert 'if (check.chance) return Chanced(text, check.chance->GetValue());' in source
+
+
+def test_the_npc_says_the_line_the_option_was_listed_with():
+    """The picker takes a new Random line each time it is asked, so the listed one is kept while it still passes."""
+    source = DIALOGUE_CPP.read_text(encoding='utf-8')
+    assert 'passes(option.line, &flag, npc, player) ? option.line : g_engine.pick(' in source
+    assert 'npc ? AnswerLine(picked.option, npc.get()) : nullptr' in source
+
+
 def test_a_said_option_dims_only_its_own_row():
     """The game dims a said button's whole holder, and every row lives in the Question holder, so one said option
     dimmed them all (played 2026-11-15, Codsworth's "What happened?"). The DLL takes over that tint call (0xD9 into

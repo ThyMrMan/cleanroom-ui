@@ -2,7 +2,8 @@
 //
 // An option is a player INFO that names an answer topic (the links in Data\F4SE\Plugins\CleanroomDialogue\*.txt); its
 // answer is that topic's first passing INFO, chosen by the engine's own picker, so nothing pairs options and answers
-// by position. The option shows that answer line's prompt (FNV shows the first passing line's) and skill check. The
+// by position. The option shows that answer line's prompt (FNV shows the first passing line's) and skill check, and the
+// NPC says the line it was listed with, as FNV's does (the picker chooses anew among Random lines each time). The
 // menu movie (Interface/DialogueMenu.swf) asks for the running Player Dialogue action's options and picks one as
 // option index + 5. The engine then asks three call sites for the INFOs of the picked option; index 5 and up are ours,
 // below 5 go to the engine's functions as before.
@@ -188,14 +189,17 @@ Engine g_engine;
 struct Option {
     TESForm *info;
     TESForm *answer;
+    TESForm *line;  // the answer's line it was listed with
     std::string prompt;
     bool said;
     bool failed;  // its skill check fails for the player now
 };
 
-// An option's skill check from its link: the player's actor value and the number it needs.
+// An option's skill check from its link: the player's actor value and the number it needs; or, for a speech challenge
+// won by a roll, the global holding its chance in percent (below 0: not known).
 struct Check {
     RE::ActorValueInfo *av;
+    RE::TESGlobal *chance;
     std::uint32_t needed;
 };
 
@@ -255,20 +259,23 @@ std::uint32_t Resolve(const std::string &plugin, const std::string &id) {
     return (std::uint32_t(mod->GetCompileIndex()) << 24) | (local & 0xFFFFFF);
 }
 
-// A skill check on INFO `info`: columns `at` to `at` + 2 of `f`, the actor value's plugin and id and the number needed.
+// A skill check on INFO `info`: columns `at` to `at` + 2 of `f`, the actor value's plugin and id and the number
+// needed; a global there instead holds a speech challenge's chance, its number unused.
 void ReadCheck(std::uint32_t info, const std::vector<std::string> &f, std::size_t at, std::uint32_t *checks) {
     if (!info || f.size() < at + 3) return;
     std::uint32_t id = Resolve(f[at], f[at + 1]);
-    TESForm *av = id ? TESForm::GetFormByID(id) : nullptr;
-    if (!av || av->GetFormType() != RE::ENUM_FORM_ID::kAVIF) return;
-    auto needed = std::uint32_t(std::strtoul(f[at + 2].c_str(), nullptr, 10));
-    g_checks[info] = {static_cast<RE::ActorValueInfo *>(av), needed};
+    TESForm *form = id ? TESForm::GetFormByID(id) : nullptr;
+    Check check{form ? form->As<RE::ActorValueInfo>() : nullptr, form ? form->As<RE::TESGlobal>() : nullptr,
+                std::uint32_t(std::strtoul(f[at + 2].c_str(), nullptr, 10))};
+    if (!check.av && !check.chance) return;
+    g_checks[info] = check;
     (*checks)++;
 }
 
 // One links file, tab-separated, # starting a comment. Four columns link an option to its answer topic (option
 // plugin, option id, answer plugin, answer id); five name an answer INFO's skill check (INFO plugin, INFO id, skill
-// plugin, skill id, needed). Seven, from older builds, are a link with its option's check.
+// plugin, skill id, needed) or, with a global for the skill, a speech challenge's chance. Seven, from older builds,
+// are a link with its option's check.
 void ReadLinks(const std::string &path) {
     std::ifstream in(path);
     std::string line;
@@ -348,9 +355,20 @@ RE::NiPointer<TESObjectREFR> ActionActor(void *action, void *scene) {
         *reinterpret_cast<const RE::ObjectRefHandle *>(at ? at : &handle));
 }
 
+// `text` with its build-time tag "[Speech] " giving a challenge's `chance` in percent, "[Speech, 40%]  text"; as it
+// is while the chance is not known.
+std::string Chanced(const std::string &text, float chance) {
+    std::size_t open = text.find_first_not_of(' '), close = text.find(']');
+    if (chance < 0 || open == std::string::npos || text[open] != '[' || close == std::string::npos) return text;
+    std::size_t rest = text.find_first_not_of(' ', close + 1);
+    return std::format("{}, {}%]  {}", text.substr(open, close - open), std::lround(chance),
+                       rest == std::string::npos ? std::string() : text.substr(rest));
+}
+
 // `prompt` with its build-time tag "[Speech 25] " written as FNV writes it (FalloutNV.exe's "[%s", "%s %d/%d",
 // "%s]  %s"): "[Speech 25]  text" when the player's value passes `check`, "[Speech 17/25]  text" when it fails.
 std::string Tagged(const std::string &text, const Check &check, bool *failed) {
+    if (check.chance) return Chanced(text, check.chance->GetValue());
     std::size_t open = text.find_first_not_of(' '), close = text.find(']');
     std::size_t space = close == std::string::npos ? close : text.rfind(' ', close);
     if (open == std::string::npos || text[open] != '[' || space == std::string::npos || space <= open) return text;
@@ -408,7 +426,7 @@ std::string Expanded(std::string text) {
 // dim) when `line` was said: FNV keeps said on its INFO, the answer line here, not on the one option per topic.
 Option Listed(TESForm *info, TESForm *answer, TESForm *line) {
     const char *own = g_engine.prompt(line);
-    Option option{info, answer, Expanded(own && *own ? own : g_engine.prompt(info)),
+    Option option{info, answer, line, Expanded(own && *own ? own : g_engine.prompt(info)),
                   Field<std::uint8_t>(line, INFO_SAID) != 0, false};
     auto check = g_checks.find(line->GetFormID());
     check = check != g_checks.end() ? check : g_checks.find(info->GetFormID());
@@ -551,14 +569,21 @@ TESForm *Again(const Chosen &picked, void *action, void *scene) {
     return picked.line;
 }
 
-// The answer to our option `chosen` (of Player Dialogue action `owner`, unless null), said by `action`'s actor: its
-// answer topic's first passing INFO, picked once and given to that action until it is said.
+// The line `npc` answers `option` with: the one it was listed with while that still passes, else the topic's pick now.
+TESForm *AnswerLine(const Option &option, TESObjectREFR *npc) {
+    TESObjectREFR *player = RE::PlayerCharacter::GetSingleton();
+    bool flag = false;
+    return g_engine.passes(option.line, &flag, npc, player) ? option.line : g_engine.pick(option.answer, npc, player);
+}
+
+// The answer to our option `chosen` (of Player Dialogue action `owner`, unless null), said by `action`'s actor
+// (AnswerLine), picked once and given to that action until it is said.
 TESForm *Answer(void *owner, void *action, void *scene, std::uint32_t chosen, const char *where) {
     Chosen picked;
     if (!PickedOption(owner, chosen, &picked)) return nullptr;
     if (picked.line) return Again(picked, action, scene);
     RE::NiPointer<TESObjectREFR> npc = ActionActor(action, scene);
-    TESForm *info = npc ? g_engine.pick(picked.option.answer, npc.get(), RE::PlayerCharacter::GetSingleton()) : nullptr;
+    TESForm *info = npc ? AnswerLine(picked.option, npc.get()) : nullptr;
     if (info) {
         std::lock_guard<std::mutex> hold(g_dialogueLock);
         if (g_chosen.action == picked.action) g_chosen.line = info, g_chosen.answeredBy = action;
