@@ -165,7 +165,17 @@ def test_the_dialogue_release_stands_alone():
     assert 'translator->AddTranslationsMod(NAME);' in plugin and 'kInputLoaded' in plugin
     dialogue = (DIALOGUE / 'dialogue.cpp').read_text(encoding='utf-8')
     assert re.search(r'LINKS = "Data.+CleanroomDialogue.+";', dialogue)
-    assert 'ReadFolder(LINKS)' in dialogue and 'ReadFolder(LEGACY_LINKS)' in dialogue
+    assert 'FindLinks(LINKS,' in dialogue and 'FindLinks(LEGACY_LINKS,' in dialogue
+
+
+def test_links_files_are_read_in_load_order():
+    """A later plugin's row for a line replaces an earlier one's, whatever the files are called; a switched-off
+    plugin's file is left out, and a plugin's file in our folder goes after its old one."""
+    dialogue = (DIALOGUE / 'dialogue.cpp').read_text(encoding='utf-8')
+    order, read = _body(dialogue, 'LoadOrder() {'), _body(dialogue, 'void ReadAllLinks(')
+    assert 'data->files' in order and 'IsActive() ? ++loaded : NOT_LOADED' in order
+    assert 'if (place == NOT_LOADED)' in _body(dialogue, 'std::uint32_t FindLinks(')
+    assert read.index('FindLinks(LEGACY_LINKS') < read.index('FindLinks(LINKS') < read.index('stable_sort') < read.index('ReadLinks(')
 
 
 def test_other_mods_name_movies_for_menus():

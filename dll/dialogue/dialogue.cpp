@@ -13,6 +13,7 @@
 // next-gen 1.10.984 (docs/spin_offs.md#og-layouts, #ng-layouts); the hooks stay off on other runtimes.
 #include "dialogue.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
@@ -25,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace crui {
@@ -163,7 +165,9 @@ const char *LINKS = "Data\\F4SE\\Plugins\\CleanroomDialogue\\";
 const char *LEGACY_LINKS = "Data\\F4SE\\Plugins\\F3NV_Menus\\";
 // The links of the XDI-era hub plugin (tools.dialog.menu_rebuild), from before each build wrote its own: still read,
 // logged DEPRECATED. Builds and the deploy delete it.
-const char *LEGACY_HUB = "f3nv_menuhub.txt";
+const char *LEGACY_HUB = "f3nv_menuhub";
+// The place in the load order of a plugin that is there but switched off.
+const std::size_t NOT_LOADED = ~std::size_t(0);
 
 // The engine functions, resolved by HookDialogue; null until then or when the runtime lacks one.
 struct Engine {
@@ -306,27 +310,63 @@ void ReadLinks(const std::string &path) {
     REX::INFO("dialogue menu: {}: {} links, {} resolved, {} skill checks", path, read, kept, checks);
 }
 
-// Read every links file in `folder`; how many were read.
-std::uint32_t ReadFolder(const char *folder) {
-    std::uint32_t files = 0;
-    std::error_code error;
-    for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
-        std::string name = entry.path().filename().string();
-        for (char &c : name) c = char(std::tolower(std::uint8_t(c)));
-        if (!name.ends_with(".txt")) continue;
-        if (name == LEGACY_HUB)
-            REX::WARN("dialogue menu: DEPRECATED {} (the XDI-era hub; each plugin now writes its own links)", name);
-        ReadLinks(entry.path().string());
-        files++;
-    }
-    return files;
+std::string Lower(std::string text) {
+    for (char &c : text) c = char(std::tolower(std::uint8_t(c)));
+    return text;
 }
 
-// Read every links file once (the data has loaded by the first menu): ours, then the converter's old folder.
+// Each plugin's place in the load order, from 1, by its lower-case name without the extension.
+std::unordered_map<std::string, std::size_t> LoadOrder() {
+    std::unordered_map<std::string, std::size_t> order;
+    auto *data = RE::TESDataHandler::GetSingleton();
+    if (!data) return order;
+    std::size_t loaded = 0;
+    for (const RE::TESFile *file : data->files) {
+        if (!file) continue;
+        std::size_t place = file->IsActive() ? ++loaded : NOT_LOADED;
+        std::string name = Lower(std::filesystem::path(file->GetFilename()).stem().string());
+        auto [held, added] = order.try_emplace(name, place);
+        if (!added && place != NOT_LOADED) held->second = place;
+    }
+    return order;
+}
+
+// A links file and the place of the plugin it is named after (0 for a name no plugin has).
+using LinksFile = std::pair<std::size_t, std::string>;
+
+// Adds `folder`'s links files to `files`, but those of plugins that are switched off; how many it added.
+std::uint32_t FindLinks(const char *folder, const std::unordered_map<std::string, std::size_t> &order,
+                        std::vector<LinksFile> *files) {
+    std::uint32_t found = 0;
+    std::error_code error;
+    for (const auto &entry : std::filesystem::directory_iterator(folder, error)) {
+        const std::filesystem::path &path = entry.path();
+        if (Lower(path.extension().string()) != ".txt") continue;
+        std::string name = Lower(path.stem().string());
+        auto plugin = order.find(name);
+        std::size_t place = plugin == order.end() ? 0 : plugin->second;
+        if (place == NOT_LOADED) {
+            REX::INFO("dialogue menu: {}: left out, its plugin is switched off", path.string());
+            continue;
+        }
+        if (name == LEGACY_HUB)
+            REX::WARN("dialogue menu: DEPRECATED {} (the XDI-era hub; each plugin now writes its own links)", name);
+        files->emplace_back(place, path.string());
+        found++;
+    }
+    return found;
+}
+
+// Read every links file once (the data has loaded by the first menu) in load order, so that a later plugin's row for
+// a line replaces an earlier one's, as its record does. A plugin's file in our folder goes after its old one.
 void ReadAllLinks() {
     if (g_linksRead) return;
     g_linksRead = true;
-    std::uint32_t ours = ReadFolder(LINKS), legacy = ReadFolder(LEGACY_LINKS);
+    std::vector<LinksFile> files;
+    auto order = LoadOrder();
+    std::uint32_t legacy = FindLinks(LEGACY_LINKS, order, &files), ours = FindLinks(LINKS, order, &files);
+    std::ranges::stable_sort(files, {}, &LinksFile::first);
+    for (const auto &[place, path] : files) ReadLinks(path);
     if (legacy) REX::WARN("dialogue menu: DEPRECATED {} ({} files): links now go in {}", LEGACY_LINKS, legacy, LINKS);
     if (!ours && !legacy) REX::INFO("dialogue menu: no links in {}", LINKS);
 }
