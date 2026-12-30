@@ -845,6 +845,13 @@ public:
     }
 };
 
+// OptionsAhead(): whether the talk has a choice of ours still to come. The game shows the menu up to 0.3 s before the
+// action waits for its pick, when GetDialogueOptions still answers [].
+class AheadNative : public FunctionHandler {
+public:
+    void Call(const Params &params) override { *params.retVal = g_hooked && OurTalk(); }
+};
+
 // SelectDialogueOption(index): pick listed option `index`; false when it is not listed or the action has moved on.
 class SelectNative : public FunctionHandler {
 public:
@@ -1161,6 +1168,7 @@ bool RegisterDialogueMenu(Scaleform::GFx::Movie *view, Value *plugin) {
     if (!view || !plugin) return false;
     RegisterSharedNatives(view, plugin);
     RegisterFunction<GetOptionsNative>(plugin, view, "GetDialogueOptions");
+    RegisterFunction<AheadNative>(plugin, view, "OptionsAhead");
     RegisterFunction<SelectNative>(plugin, view, "SelectDialogueOption");
     RegisterFunction<LogNative>(plugin, view, "Log");
     RegisterFunction<LeaveNative>(plugin, view, "LeaveDialogue");

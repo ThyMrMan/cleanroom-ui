@@ -116,6 +116,18 @@ def test_the_world_pauses_while_the_list_waits():
         assert 'this.hold();' in menu[start:menu.index('\n      }\n', start)], body
 
 
+def test_nothing_is_listed_while_our_options_are_still_ahead():
+    """The menu opened on the game's one option and turned into the full list up to 0.3 s later (fo3fnv-in-fo4 issue
+    801): it lists nothing while the DLL says options of ours are to come, and the game's own once the looks are over."""
+    source, menu = DIALOGUE_CPP.read_text(encoding='utf-8'), MENU_AS.read_text(encoding='utf-8')
+    assert 'RegisterFunction<AheadNative>(plugin, view, "OptionsAhead");' in source
+    assert '*params.retVal = g_hooked && OurTalk();' in source
+    fill = menu[menu.index('function fill'):menu.index('function gameEntries')]
+    assert fill.index('this.dll.OptionsAhead()') < fill.index('this.gameEntries();')
+    again = menu[menu.index('function lookAgain'):menu.index('function draw')]
+    assert again.index('this.retries = 0;') < again.index('this.entries.length == 0') < again.index('this.refresh();')
+
+
 def test_movie_shows_escaped_prompts_as_written():
     """The links' &lt; &gt; &amp; show as < > & in the menu."""
     menu = MENU_AS.read_text(encoding='utf-8')

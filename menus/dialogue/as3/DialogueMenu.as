@@ -27,7 +27,7 @@ package
 
       public var BGSCodeObj:Object;
 
-      // f4se.plugins.<DLL>: GetDialogueOptions, SelectDialogueOption, Log, LeaveDialogue, ShadeList, TintFailed,
+      // f4se.plugins.<DLL>: GetDialogueOptions, OptionsAhead, SelectDialogueOption, Log, LeaveDialogue, ShadeList, TintFailed,
       // GameButtons, and the shared TextureExists and HudColor.
       private static const DLL:String = "CleanroomDialogue";
       private var dll:Object = null;
@@ -378,8 +378,9 @@ package
          return entry.failed == true || entry.challenge > 0 ? this.failedRows : null;
       }
 
-      // The list's entries again: CleanroomDialogue.dll's options when it has any, else the game's buttons with text (and
-      // our [Leave] when the setting asks for it).
+      // The list's entries again: CleanroomDialogue.dll's options when it has any, else the game's buttons (gameEntries).
+      // While the talk has options of ours still to come (OptionsAhead) it lists nothing and looks again, so nobody
+      // picks from a list about to change; after RETRIES frames without them the game's buttons show after all.
       private function refresh() : void
       {
          if(this.list != null)
@@ -404,26 +405,16 @@ package
          }
          else
          {
-            // Each button's said flag and challenge, as the game tinted it (it no longer dims the shared holder).
-            var looks:Object = this.dll != null && this.dll.GameButtons != null ? this.dll.GameButtons() : null;
-            while(i < BUTTON_ORDER.length)
+            var looks:Boolean = this.dll != null && this.listShown && this.retries > 0;
+            if(looks && this.dll.OptionsAhead != null && this.dll.OptionsAhead())
             {
-               var button:int = BUTTON_ORDER[i];
-               if(this.gameTexts[button] != null && this.gameTexts[button] != "")
-               {
-                  var look:Object = looks != null ? looks[button] : null;
-                  var said:Boolean = look != null && look.said == true;
-                  var challenge:int = look != null ? int(look.challenge) : 0;
-                  this.entries.push({"text":this.gameTexts[button], "said":said, "dim":said, "challenge":challenge, "ours":false, "index":button});
-               }
-               i++;
+               this.log("options of ours are still ahead: nothing listed yet");
             }
-            this.log("no options of ours: the game's " + this.entries.length + " (" + this.gameTexts.join(" | ") + ")" + (this.leaveRow ? ", and [Leave]" : ""));
-            if(this.dll != null && this.leaveRow)
+            else
             {
-               this.entries.push({"text":"$CRUI_LEAVE", "said":false, "ours":false, "index":LEAVE});
+               this.gameEntries();
             }
-            if(this.dll != null && this.listShown && this.retries > 0)
+            if(looks)
             {
                this.looking = true;
                this.addEventListener(Event.ENTER_FRAME, this.lookAgain);
@@ -431,8 +422,31 @@ package
          }
       }
 
+      // The game's own buttons with text as entries, each with its said flag and challenge as the game tinted it (it no
+      // longer dims the shared holder), and our [Leave] when the setting asks for it.
+      private function gameEntries() : void
+      {
+         var looks:Object = this.dll != null && this.dll.GameButtons != null ? this.dll.GameButtons() : null;
+         for(var i:int = 0; i < BUTTON_ORDER.length; i++)
+         {
+            var button:int = BUTTON_ORDER[i];
+            if(this.gameTexts[button] != null && this.gameTexts[button] != "")
+            {
+               var look:Object = looks != null ? looks[button] : null;
+               var said:Boolean = look != null && look.said == true;
+               var challenge:int = look != null ? int(look.challenge) : 0;
+               this.entries.push({"text":this.gameTexts[button], "said":said, "dim":said, "challenge":challenge, "ours":false, "index":button});
+            }
+         }
+         this.log("no options of ours: the game's " + this.entries.length + " (" + this.gameTexts.join(" | ") + ")" + (this.leaveRow ? ", and [Leave]" : ""));
+         if(this.dll != null && this.leaveRow)
+         {
+            this.entries.push({"text":"$CRUI_LEAVE", "said":false, "ours":false, "index":LEAVE});
+         }
+      }
+
       // Each frame for RETRIES frames after a menu showed none of ours: ask CleanroomDialogue.dll again, and show its options
-      // once it has some, before the game's own buttons are left in place.
+      // once it has some, before the game's own buttons are left in place (or listed, when nothing was).
       private function lookAgain(e:Event) : void
       {
          this.retries = this.retries - 1;
@@ -445,7 +459,7 @@ package
             this.retries = 0;
             this.looking = false;
          }
-         if(found)
+         if(found || (this.retries == 0 && this.listShown && this.entries.length == 0))
          {
             this.refresh();
          }

@@ -2261,6 +2261,16 @@ played, and the rest builds on it. In Cleanroom UI's own build
      under the pause; NPCs, timers and a fight stop while it is up and go
      on after a pick; the camera, lips and scene resume; saving and loading
      with the list up.
+   - <a id="options-ahead"></a>**Nothing is listed while options of ours
+     are still to come (2026-12-30).** The game can show the menu up to
+     0.3 s before the action waits for its pick (0.04 to 0.28 s in 5 of 22
+     menus of one test run). `GetDialogueOptions` is empty until then, so
+     the movie listed the game's own one button and turned it into the
+     full list afterwards; whoever picked in that moment picked from the
+     short list. The movie now asks `OptionsAhead()`, the same test as
+     [below](#looking-away), and lists nothing while it says yes. After
+     `RETRIES` frames without options the game's buttons are listed after
+     all. Built, not played yet.
    - <a id="looking-away"></a>**The menu stays on through a talk of ours
      (2026-12-12).** The topic manager's update (1.11.240 `0xBAF9C0`)
      enables the dialogue menu only while the dialogue camera is on or
