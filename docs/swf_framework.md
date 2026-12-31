@@ -2312,7 +2312,14 @@ played, and the rest builds on it. In Cleanroom UI's own build
      the menu closes. The open menu is known from a `MenuOpenCloseEvent`
      sink on the UI thread, not asked for each frame.
      The log at `iLevel=3` names each actor frozen and thawed and, once a
-     second, where the first four stand. **Why not pause the game:** a
+     second, where the first four stand. An actor with no script gets a
+     script object for the call, as the engine gives one to any actor
+     handed to a script. Until 2026-12-31 the call went by handle,
+     which the script engine only queues for an actor that has one: dogs,
+     ghouls and plain guards never froze, and each was asked again and
+     logged every frame (330,532 lines in ten minutes of one run, 17 of 17
+     actors without a script). Each actor is now asked once a talk.
+     **Why not pause the game:** a
      pause for each NPC line (measured on Amata's talk) stopped the line's
      own timer too, so each line was still talking at a 6 s cap and needed
      4.6 s and 8.3 s more after the release, its Begin script ran only at

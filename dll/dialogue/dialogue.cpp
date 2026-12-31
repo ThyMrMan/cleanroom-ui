@@ -927,16 +927,20 @@ std::string Where(TESObjectREFR *ref) {
 }
 
 // Actor.EnableAI(on) through Papyrus, voices left to finish (docs/swf_framework.md#freeze-bystanders); false when the
-// call could not be queued.
+// call could not be queued. PackVariable gives an actor with no script a script object: a call by handle needs one.
 bool SetAI(RE::Actor *actor, bool on) {
     RE::GameVM *game = RE::GameVM::GetSingleton();
     auto vm = game ? game->GetVM() : nullptr;
     if (!vm) return false;
-    const auto &handles = vm->GetObjectHandlePolicy();
-    std::size_t handle = handles.GetHandleForObject(RE::BSScript::GetVMTypeID<RE::Actor>(), actor);
-    if (handle == handles.EmptyHandle()) return false;
+    RE::BSScript::Variable self;
+    RE::BSScript::PackVariable(self, actor);
+    if (!self.is<RE::BSScript::Object>()) return false;
+    auto arguments = [on](RE::BSScrapArray<RE::BSScript::Variable> &out) {
+        out = RE::BSScript::detail::PackVariables(on, false);
+        return true;
+    };
     RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
-    return vm->DispatchMethodCall(handle, "Actor", "EnableAI", none, on, false);
+    return vm->DispatchMethodCall(RE::BSScript::get<RE::BSScript::Object>(self), "EnableAI", arguments, none);
 }
 
 // Who takes part in the talk: the player, the menu's speaker and last speaker, the running line's actor, and the
@@ -983,7 +987,7 @@ void ThawJoiners(const Talk &talk) {
     });
 }
 
-// Turn AI off for each loaded, living actor outside the talk not frozen yet; nothing until a speaker is known.
+// Turn AI off for each loaded, living actor outside the talk not tried yet; nothing until a speaker is known.
 void FreezeBystanders(const Talk &talk) {
     auto *lists = RE::ProcessLists::GetSingleton();
     if (!lists || talk.refs.size() < 2) return;
@@ -992,7 +996,7 @@ void FreezeBystanders(const Talk &talk) {
         if (!actor || actor->IsDead(false) || InTalk(actor.get(), talk) || Frozen(actor.get())) continue;
         bool sent = SetAI(actor.get(), false);
         REX::DEBUG("freeze: talk {}: froze {}{}", g_freeze.talks, Where(actor.get()), sent ? "" : " (call not queued)");
-        if (sent) g_freeze.frozen.push_back(actor);
+        g_freeze.frozen.push_back(actor);
     }
 }
 

@@ -225,3 +225,4 @@ def test_freeze_bystanders_is_a_dialogue_setting():
     frame = _body(dialogue, 'void FreezeFrame()')
     assert 'if (active) BeginThaw();' in frame and 'if (!g_freeze.frozen.empty()) ThawSome();' in frame
     assert 'SecondsSince(g_freeze.closed) / THAW_SECONDS' in _body(dialogue, 'void ThawSome()')
+    assert 'PackVariable(self, actor)' in _body(dialogue, 'bool SetAI(RE::Actor *actor, bool on)')
