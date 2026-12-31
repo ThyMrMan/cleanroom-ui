@@ -67,7 +67,7 @@ std::int32_t RepairSkillNeeded(float ours, float theirs, float skill) {
     std::lock_guard hold(g_lock);
     if (!g_capped) return 0;
     float none = SkillCap(0.0f), range = SkillCap(100.0f) - none;
-    return range > 0.0f ? std::int32_t((better + 0.01f - none) * 100.0f / range) : 0;
+    return range > 0.0f ? std::int32_t((better + 0.01f - none) * 100.0f / range + 0.001f) : 0;
 }
 
 std::vector<Spare> Spares(RE::Actor *holder, RE::TESForm *item, std::int32_t stack) {
