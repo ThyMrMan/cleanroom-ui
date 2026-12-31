@@ -41,16 +41,19 @@ Function SetJuryRigging(Bool abHas) Global Native
 {Whether the player has Jury Rigging: a spare of the item's Jury Rigging group repairs it too.}
 
 Float Function RepairWith(Actor akHolder, Form akItem, Int aiStack, Form akSpare, Int aiSpareStack) Global Native
-{Repair stack aiStack of akItem (-1: its equipped, else first) from one copy of akSpare's stack aiSpareStack (-1: its worst; akSpare None: the default spare, the worst that still gives the best result), by FNV's rule, using that copy up: the new health (0 to 1), or -1 with no such spare.}
+{Repair stack aiStack of akItem (-1: its equipped, else first) from one copy of akSpare's stack aiSpareStack (-1: its worst; akSpare None: the default spare, the worst that still gives the best result), by FNV's rule, using that copy up: the new health (0 to 1), -1 with no such spare, or -3 when akHolder's Repair skill is too low to gain anything (SetRepairCap).}
 
 Int Function SpareCount(Actor akHolder, Form akItem, Int aiStack) Global Native
 {How many spare stacks akHolder carries for stack aiStack of akItem (the same item, its repair list, and its Jury Rigging group while the player has the perk).}
 
 Float Function PipboyRepair(Actor akHolder) Global Native
-{Carry out the repair chosen in the Pip-Boy's repair list or vendor offer (on PipboySelection's item), paying the vendor's price: the new health, -1 with none chosen, -2 short of caps.}
+{Carry out the repair chosen in the Pip-Boy's repair list or vendor offer (on PipboySelection's item), paying the vendor's price: the new health, -1 with none chosen, -2 short of caps, -3 with too low a Repair skill.}
 
 Function SetVendor(Actor akVendor) Global Native
 {Offer akVendor's repair services (FNV's ShowRepairMenu) on the Pip-Boy's repair card (G) until the Pip-Boy closes: the condition its Repair skill reaches, for caps. None stops.}
 
 Function SetServiceRules(Float afSkillBase, Float afSkillMax, Float afCostMult) Global Native
 {FNV's vendor repair GMSTs: fRepairSkillBase and fRepairSkillMax (the condition reached in tenths at Repair 0 and 100) and fItemRepairCostMult.}
+
+Function SetRepairCap(Bool abCapped) Global Native
+{Whether the player's own repairs stop at the condition SetServiceRules gives their Repair skill, as FO3's do (40% plus 0.6% a point); FNV's go to 100%, the default. The repair list then names the skill a spare takes when it would gain nothing. Framework version 19.}

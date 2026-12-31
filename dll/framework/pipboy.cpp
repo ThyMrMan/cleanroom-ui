@@ -159,6 +159,11 @@ void OfferView(ListView *view) {
     view->keys = {g_list.caps >= g_list.offer.cost ? "$CRUI_KEY_REPAIR" : "$CRUI_NOT_ENOUGH_CAPS", "$CRUI_KEY_CANCEL"};
 }
 
+// The Repair skill the chosen spare takes, when the player's gains nothing with it; else 0.
+std::int32_t SkillNeeded() {
+    return RepairSkillNeeded(g_list.health, g_list.spares[g_list.chosen].health, g_list.skill);
+}
+
 // The open repair list, or the vendor's offer, as a view for our movie.
 void RepairView(ListView *view) {
     if (g_list.service) {
@@ -173,9 +178,11 @@ void RepairView(ListView *view) {
         view->rows.push_back({text, Percent(spare.health)});
     }
     view->chosen = g_list.chosen;
+    std::int32_t needed = SkillNeeded();
     float result = RepairResult(g_list.health, g_list.spares[g_list.chosen].health, g_list.skill);
-    view->notes = {{LINE, Percent(g_list.health) + " > " + Percent(result)}};
-    view->keys = {"$CRUI_KEY_REPAIR", "$CRUI_KEY_CANCEL"};
+    view->notes = {{LINE, Percent(g_list.health) + " > " + Percent(needed ? g_list.health : result)}};
+    view->keys = {needed ? Fill("$CRUI_NEEDS_REPAIR", std::to_string(needed)) : "$CRUI_KEY_REPAIR",
+                  "$CRUI_KEY_CANCEL"};
 }
 
 }  // namespace
@@ -305,7 +312,8 @@ void ListKey(Movie *movie, int key) {
     if (vertical && !g_list.service) {
         std::int32_t step = key == KEY_UP || key == KEY_W ? -1 : 1;
         g_list.chosen = std::clamp(g_list.chosen + step, 0, std::max(last, 0));
-    } else if ((key == KEY_ENTER || key == KEY_E) && (!g_list.service || g_list.caps >= g_list.offer.cost)) {
+    } else if ((key == KEY_ENTER || key == KEY_E) &&
+               (g_list.service ? g_list.caps >= g_list.offer.cost : !SkillNeeded())) {
         CloseList(movie, true);
     } else if (key == KEY_ESC || key == KEY_TAB || key == KeyCode(OurKey::Repair)) {
         CloseList(movie, false);

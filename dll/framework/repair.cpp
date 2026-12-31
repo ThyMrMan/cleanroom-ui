@@ -2,12 +2,15 @@
 //
 // A spare is an unequipped stack of the same item (another stack, or another copy of the item's own stack) or
 // of an item in its FNV repair list (CRUI_Condition.TrackRepair). FNV's rule: the better of the two
-// conditions, plus 5, plus 0.15 per Repair point, plus 0.05 of the worse, in percent, capped at 100. The
-// default spare is the worst one that still gives the best result. Repairing removes one copy of the chosen
-// spare stack with the engine's own remove-from-stack, then writes the item's stack (WriteHealth).
+// conditions, plus 5, plus 0.15 per Repair point, plus 0.05 of the worse, in percent, capped at 100. FO3's stops at
+// its vendors' cap for the player's skill too (SetRepairCap; Fallout3.exe 0x584860): a spare that raises nothing
+// past the better of the two is refused, with the skill it takes. The default spare is the worst one that still
+// gives the best result. Repairing removes one copy of the chosen spare stack with the engine's own
+// remove-from-stack, then writes the item's stack (WriteHealth).
 #include "condition.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -20,6 +23,7 @@ std::unordered_map<std::uint32_t, std::vector<RE::BGSListForm *>> g_repairLists;
 std::unordered_map<std::uint32_t, std::unordered_set<std::int32_t>> g_juryGroups;
 RE::ActorValueInfo *g_repairSkill = nullptr;
 bool g_juryRigging = false;
+bool g_capped = false;
 
 float Whole(float health) {
     return health < 0.0f ? 1.0f : health;
@@ -52,7 +56,18 @@ float RepairSkill(RE::Actor *holder) {
 
 float RepairResult(float ours, float theirs, float skill) {
     float better = std::max(ours, theirs), worse = std::min(ours, theirs);
-    return std::min(1.0f, better + 0.05f + 0.0015f * skill + 0.05f * worse);
+    std::lock_guard hold(g_lock);
+    float cap = g_capped ? std::min(1.0f, SkillCap(skill)) : 1.0f;
+    return std::min(cap, better + 0.05f + 0.0015f * skill + 0.05f * worse);
+}
+
+std::int32_t RepairSkillNeeded(float ours, float theirs, float skill) {
+    float better = std::max(ours, theirs);
+    if (std::lround(RepairResult(ours, theirs, skill) * 100.0f) > std::lround(better * 100.0f)) return 0;
+    std::lock_guard hold(g_lock);
+    if (!g_capped) return 0;
+    float none = SkillCap(0.0f), range = SkillCap(100.0f) - none;
+    return range > 0.0f ? std::int32_t((better + 0.01f - none) * 100.0f / range) : 0;
 }
 
 std::vector<Spare> Spares(RE::Actor *holder, RE::TESForm *item, std::int32_t stack) {
@@ -69,11 +84,14 @@ std::vector<Spare> Spares(RE::Actor *holder, RE::TESForm *item, std::int32_t sta
 }
 
 std::int32_t DefaultSpare(const std::vector<Spare> &spares, float ours, float skill) {
+    auto result = [&](const Spare &s) {
+        return RepairSkillNeeded(ours, s.health, skill) ? 0.0f : RepairResult(ours, s.health, skill);
+    };
     float best = -1.0f;
-    for (const Spare &s : spares) best = std::max(best, RepairResult(ours, s.health, skill));
+    for (const Spare &s : spares) best = std::max(best, result(s));
     std::int32_t chosen = -1;
     for (std::int32_t i = 0; i < std::int32_t(spares.size()); i++)
-        if (RepairResult(ours, spares[i].health, skill) >= best - 0.005f &&
+        if (result(spares[i]) >= best - 0.005f &&
             (chosen < 0 || spares[i].health < spares[chosen].health))
             chosen = i;
     return chosen;
@@ -95,6 +113,7 @@ float RepairWith(RE::Actor *holder, RE::TESForm *item, std::int32_t stack, RE::T
         if (spare && s.form == spare && (spareStack < 0 ? !used || s.health < used->health : s.stack == spareStack))
             used = &s;
     if (!used) return -1.0f;
+    if (RepairSkillNeeded(ours, used->health, skill)) return -3.0f;
     float result = RepairResult(ours, used->health, skill);
     std::uint32_t removed;
     {
@@ -120,6 +139,11 @@ void TrackRepair(RE::TESForm *item, RE::BGSListForm *list, std::int32_t group, R
 void SetJuryRigging(bool has) {
     std::lock_guard hold(g_lock);
     g_juryRigging = has;
+}
+
+void SetRepairCap(bool capped) {
+    std::lock_guard hold(g_lock);
+    g_capped = capped;
 }
 
 }  // namespace crui

@@ -15,7 +15,7 @@ namespace crui {
 // The framework's version (CRUI_Framework.GetVersion, the version query, and the major part of F4SE's plugin version,
 // which xmake.lua reads from here): raised whenever a native, event or rule changes, so a mod can ask for the one it
 // was built against.
-constexpr std::uint32_t VERSION = 18;
+constexpr std::uint32_t VERSION = 19;
 
 // The F4SE task interface our natives and menu hooks queue work on (plugin.cpp); null before the plugin loads.
 const F4SE::TaskInterface *Tasks();
@@ -86,8 +86,16 @@ void SetJuryRigging(bool has);
 // The holder's Repair skill.
 float RepairSkill(RE::Actor *holder);
 
-// FNV's repaired condition (0 to 1) of an item at `ours` from a spare at `theirs`, at Repair `skill`.
+// FNV's repaired condition (0 to 1) of an item at `ours` from a spare at `theirs`, at Repair `skill`; FO3's, at most
+// SkillCap, when SetRepairCap says so.
 float RepairResult(float ours, float theirs, float skill);
+
+// 0 when that repair gains at least a percent on the better of the two; else the Repair skill FO3's menu asks for
+// (always 0 without SetRepairCap).
+std::int32_t RepairSkillNeeded(float ours, float theirs, float skill);
+
+// Whether the player's own repairs stop at SkillCap, as FO3's do (CRUI_Condition.SetRepairCap).
+void SetRepairCap(bool capped);
 
 // The holder's spares for stack `stack` of `item` (unequipped stacks of it or of its repair list).
 std::vector<Spare> Spares(RE::Actor *holder, RE::TESForm *item, std::int32_t stack);
@@ -96,7 +104,7 @@ std::vector<Spare> Spares(RE::Actor *holder, RE::TESForm *item, std::int32_t sta
 std::int32_t DefaultSpare(const std::vector<Spare> &spares, float ours, float skill);
 
 // Repair stack `stack` of `item` from one copy of the spare's stack `spareStack` (-1: its worst stack): the new
-// health, or -1 when there is no such spare.
+// health, -1 when there is no such spare, -3 when the skill is too low to gain anything (RepairSkillNeeded).
 float RepairWith(RE::Actor *holder, RE::TESForm *item, std::int32_t stack, RE::TESForm *spare, std::int32_t spareStack);
 
 // Remove `count` copies from stack `stack` of `form` in `list` (held for writing) with the engine's own
@@ -125,6 +133,9 @@ struct Offer {
 // FNV's vendor repair rules (CRUI_Condition.SetServiceRules): fRepairSkillBase and fRepairSkillMax, the cap in
 // tenths at Repair 0 and 100, and fItemRepairCostMult.
 void SetServiceRules(float skillBase, float skillMax, float costMult);
+
+// The condition (1: whole) those rules let a Repair `skill` reach, past whole over skill 100 (g_lock held).
+float SkillCap(float skill);
 
 // The vendor whose repair services the Pip-Boy offers, with its Repair skill; None clears it.
 void SetVendor(RE::Actor *vendor);

@@ -45,12 +45,15 @@ bool Vendor(std::string *name, float *skill) {
     return g_vendor;
 }
 
+float SkillCap(float skill) {
+    return (g_skillBase + (g_skillMax - g_skillBase) * skill / 100.0f) / 10.0f;
+}
+
 Offer VendorOffer(float health, std::uint32_t value, float skill) {
     std::lock_guard hold(g_lock);
-    float cap = g_skillBase + (g_skillMax - g_skillBase) * skill / 100.0f;
-    float cost = g_costMult * float(value) * (cap - health * 10.0f) / 10.0f;
+    float cap = SkillCap(skill), cost = g_costMult * float(value) * (cap - health);
     if (cost <= 0.5f) return {health, 0};
-    return {std::min(1.0f, cap / 10.0f), std::max<std::uint32_t>(1, std::uint32_t(std::lround(cost)))};
+    return {std::min(1.0f, cap), std::max<std::uint32_t>(1, std::uint32_t(std::lround(cost)))};
 }
 
 std::uint32_t ItemValue(RE::TESForm *item) {

@@ -252,7 +252,7 @@ void SetJuryRiggingNative(std::monostate, bool has) {
 }
 
 // Papyrus: repair stack `stack` of `item` from one copy of `spare` (its stack `spareStack`; -1: its worst):
-// the new health, or -1 with no such spare.
+// the new health, -1 with no such spare, -3 with too low a Repair skill (SetRepairCap).
 float RepairWithNative(std::monostate, RE::Actor *holder, RE::TESForm *item, std::int32_t stack, RE::TESForm *spare,
                        std::int32_t spareStack) {
     return RepairWith(holder, item, stack, spare, spareStack);
@@ -283,6 +283,11 @@ void SetServiceRulesNative(std::monostate, float skillBase, float skillMax, floa
     SetServiceRules(skillBase, skillMax, costMult);
 }
 
+// Papyrus: whether the player's own repairs stop at the service rules' cap, as FO3's do.
+void SetRepairCapNative(std::monostate, bool capped) {
+    SetRepairCap(capped);
+}
+
 bool Register(RE::BSScript::IVirtualMachine *vm) {
     RegisterPages(vm);
     RegisterAmmo(vm);
@@ -308,6 +313,7 @@ bool Register(RE::BSScript::IVirtualMachine *vm) {
     vm->BindNativeMethod(SCRIPT, "SpareCount", SpareCount);
     vm->BindNativeMethod(SCRIPT, "SetVendor", SetVendorNative);
     vm->BindNativeMethod(SCRIPT, "SetServiceRules", SetServiceRulesNative);
+    vm->BindNativeMethod(SCRIPT, "SetRepairCap", SetRepairCapNative);
     vm->BindNativeMethod(SCRIPT, "PipboyRepair", PipboyRepair);
     vm->BindNativeMethod(FRAMEWORK_SCRIPT, "GetVersion", GetVersion);
     REX::INFO("registered {} and {} natives", SCRIPT, FRAMEWORK_SCRIPT);
