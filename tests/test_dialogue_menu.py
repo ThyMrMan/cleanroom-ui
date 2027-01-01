@@ -55,6 +55,14 @@ def test_a_challenge_shows_its_chance():
     assert 'if (check.chance) return Chanced(text, check.chance->GetValue());' in source
 
 
+def test_a_low_value_shows_the_topics_other_wording():
+    """Six columns give an answer topic a text shown before any line's own prompt while the value is no higher."""
+    source = DIALOGUE_CPP.read_text(encoding='utf-8')
+    assert 'if (f.size() == 6) {' in source and 'ReadWording(f, &wordings);' in source
+    assert 'return value <= float(found->second.most) ? found->second.text.c_str() : nullptr;' in source
+    assert 'const char *dim = DimWording(answer), *own = dim ? dim : g_engine.prompt(line);' in source
+
+
 def test_the_npc_says_the_line_the_option_was_listed_with():
     """The picker takes a new Random line each time it is asked, so the listed one is kept while it still passes."""
     source = DIALOGUE_CPP.read_text(encoding='utf-8')

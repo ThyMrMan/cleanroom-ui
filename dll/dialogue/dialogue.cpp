@@ -232,6 +232,14 @@ void *g_noneLogged = nullptr;
 std::unordered_map<std::uint32_t, std::uint32_t> g_links;
 // Answer INFO FormID (or a legacy link's option INFO) -> the skill check its prompt carries.
 std::unordered_map<std::uint32_t, Check> g_checks;
+// The prompt an answer topic's options show while the player's `av` is at most `most` (FNV's dumb response).
+struct Wording {
+    RE::ActorValueInfo *av = nullptr;
+    std::uint32_t most = 0;
+    std::string text;
+};
+// Answer topic FormID -> its other wording.
+std::unordered_map<std::uint32_t, Wording> g_wordings;
 bool g_linksRead = false;
 // Each game button's speech-challenge type and said flag, as the game last tinted its holder (TintButton).
 struct ButtonLook {
@@ -276,14 +284,25 @@ void ReadCheck(std::uint32_t info, const std::vector<std::string> &f, std::size_
     (*checks)++;
 }
 
+// An answer topic's other wording: the six columns `f` (topic plugin, topic id, actor value plugin, actor value id,
+// highest value, text).
+void ReadWording(const std::vector<std::string> &f, std::uint32_t *wordings) {
+    std::uint32_t topic = Resolve(f[0], f[1]), id = Resolve(f[2], f[3]);
+    TESForm *form = id ? TESForm::GetFormByID(id) : nullptr;
+    auto *av = form ? form->As<RE::ActorValueInfo>() : nullptr;
+    if (!topic || !av || f[5].empty()) return;
+    g_wordings[topic] = {av, std::uint32_t(std::strtoul(f[4].c_str(), nullptr, 10)), f[5]};
+    (*wordings)++;
+}
+
 // One links file, tab-separated, # starting a comment. Four columns link an option to its answer topic (option
 // plugin, option id, answer plugin, answer id); five name an answer INFO's skill check (INFO plugin, INFO id, skill
-// plugin, skill id, needed) or, with a global for the skill, a speech challenge's chance. Seven, from older builds,
-// are a link with its option's check.
+// plugin, skill id, needed) or, with a global for the skill, a speech challenge's chance; six give an answer
+// topic another wording (ReadWording). Seven, from older builds, are a link with its option's check.
 void ReadLinks(const std::string &path) {
     std::ifstream in(path);
     std::string line;
-    std::uint32_t read = 0, kept = 0, checks = 0;
+    std::uint32_t read = 0, kept = 0, checks = 0, wordings = 0;
     while (std::getline(in, line)) {
         if (line.empty() || line[0] == '#') continue;
         std::vector<std::string> f;
@@ -297,6 +316,10 @@ void ReadLinks(const std::string &path) {
             ReadCheck(Resolve(f[0], f[1]), f, 2, &checks);
             continue;
         }
+        if (f.size() == 6) {
+            ReadWording(f, &wordings);
+            continue;
+        }
         read++;
         std::uint32_t option = Resolve(f[0], f[1]), answer = Resolve(f[2], f[3]);
         TESForm *info = option ? TESForm::GetFormByID(option) : nullptr;
@@ -307,7 +330,8 @@ void ReadLinks(const std::string &path) {
         g_links[option] = answer, kept++;
         ReadCheck(option, f, 4, &checks);
     }
-    REX::INFO("dialogue menu: {}: {} links, {} resolved, {} skill checks", path, read, kept, checks);
+    REX::INFO("dialogue menu: {}: {} links, {} resolved, {} skill checks, {} dim wordings", path, read, kept, checks,
+              wordings);
 }
 
 std::string Lower(std::string text) {
@@ -461,11 +485,20 @@ std::string Expanded(std::string text) {
     return text;
 }
 
-// An option as listed: the prompt of `line` (the answer line that plays) when it has one, else the option's, with
+// The wording of answer topic `answer` the player's low value calls for, before any line's own prompt as in FNV
+// (FalloutNV.exe's menu takes the topic's dumb response first); null for none.
+const char *DimWording(TESForm *answer) {
+    auto found = g_wordings.find(answer->GetFormID());
+    if (found == g_wordings.end()) return nullptr;
+    float value = RE::PlayerCharacter::GetSingleton()->GetActorValue(*found->second.av);
+    return value <= float(found->second.most) ? found->second.text.c_str() : nullptr;
+}
+
+// An option as listed: its DimWording, else the prompt of `line` (the answer line that plays), else the option's, with
 // FNV's player macros written out; tagged live with the skill check of that line, else of the option. Said (shown
 // dim) when `line` was said: FNV keeps said on its INFO, the answer line here, not on the one option per topic.
 Option Listed(TESForm *info, TESForm *answer, TESForm *line) {
-    const char *own = g_engine.prompt(line);
+    const char *dim = DimWording(answer), *own = dim ? dim : g_engine.prompt(line);
     Option option{info, answer, line, Expanded(own && *own ? own : g_engine.prompt(info)),
                   Field<std::uint8_t>(line, INFO_SAID) != 0, false};
     auto check = g_checks.find(line->GetFormID());

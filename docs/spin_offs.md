@@ -103,7 +103,10 @@ The dialogue release stands alone (built 2026-11-13, played 2026-11-16 with the 
   columns (option INFO, answer topic), a skill check five (answer INFO, actor
   value, number needed). A check row naming a global instead of an actor value
   is a speech challenge won by a roll: the global holds its chance, shown as
-  `[Speech, 40%]`, or no number while it is below 0. The converter's old
+  `[Speech, 40%]`, or no number while it is below 0. Six columns (answer
+  topic, actor value, highest value, text) are another wording: options on
+  that topic show the text while the player's value is no higher, as FNV's
+  do for a player of low Intelligence. The converter's old
   `F3NV_Menus\` folder is still read after it, logged `DEPRECATED`, for
   converter builds from before it wrote ours.
 
