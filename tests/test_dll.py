@@ -29,6 +29,16 @@ def test_commonlibf4_takes_none_arrays_and_names_actor_parameters():
     assert "if patch.stem == 'commonlib-shared' else COMMONLIB" in build
 
 
+def test_create_object_is_called_in_the_games_slot():
+    """Our patch declares IVirtualMachine's two-value CreateObject first: MSVC lays overloads out backwards, and the
+    game's slot 0x16 is the one with properties (docs/swf_framework.md#create-object-slot)."""
+    patch = (DLL / 'patches' / 'commonlibf4-createobject.patch').read_text(encoding='utf-8')
+    assert '+++ b/include/RE/B/BSScript_IVirtualMachine.h' in patch
+    moved = [line for line in patch.splitlines() if 'CreateObject(' in line]
+    assert [line[0] for line in moved] == ['+', ' ', '-']
+    assert 'a_properties' in moved[1] and 'a_properties' not in moved[0] + moved[2]
+
+
 def test_each_dll_is_built_and_named_as_its_movies_ask():
     """xmake.lua builds CleanroomUI.dll and CleanroomDialogue.dll (CommonLibF4), each under the F4SE plugin name it
     gives and the Scaleform name its movie asks for; the F4SE 0.7.9 build is gone."""

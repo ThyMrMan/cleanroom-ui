@@ -2311,6 +2311,17 @@ played, and the rest builds on it. In Cleanroom UI's own build
      come, and every actor frozen gets its AI back over the second after
      the menu closes. The open menu is known from a `MenuOpenCloseEvent`
      sink on the UI thread, not asked for each frame.
+     <a id="create-object-slot"></a>*Fixed 2027-01-02, a crash as a talk
+     opened:* an actor with no script object gets one through
+     `VirtualMachine::CreateObject`, and CommonLibF4's `IVirtualMachine`
+     declares its two forms in the wrong order. MSVC lays overloads out
+     backwards, so the call for a type's name alone went to slot 0x16, the
+     form with properties, which took whatever was in the fourth register
+     for the address to put the object at: null crashed
+     (Fallout4.exe+211EDD0), anything else was written over. Since
+     2026-12-31's "people without a script hold still too".
+     `dll/patches/commonlibf4-createobject.patch` swaps them; no other pair
+     of overloads differs between `IVirtualMachine` and `VirtualMachine`.
      The log at `iLevel=3` names each actor frozen and thawed and, once a
      second, where the first four stand. An actor with no script gets a
      script object for the call, as the engine gives one to any actor
